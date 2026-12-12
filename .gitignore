@@ -13,3 +13,6 @@ macro_runs.db
 macro_forecasts.db
 macro_forecasts.db-shm
 macro_forecasts.db-wal
+
+# Retrospective statistical research artifacts; never commit user-generated runs
+research_outputs/
