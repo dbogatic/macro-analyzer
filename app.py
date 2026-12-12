@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import streamlit as st
@@ -13,8 +14,9 @@ from data.loaders.news_loader import fetch_macro_headlines
 from data.loaders.stooq_loader import get_gld_data
 from llm.shock_classifier import classify_shock
 from data.storage.sqlite_store import init_db, save_run
+from data.storage.forecast_registry import ForecastRegistry
 from engine.auto_scoring import build_constraint_scores
-from engine.fragility import score_fragility
+from engine.fragility import score_fragility, missing_fragility_components
 from engine.momentum import classify_momentum
 from engine.normalization import finalize_scenarios
 from engine.regime import classify_regime
@@ -29,6 +31,7 @@ from ui.backtest_view import render_backtest
 from ui.news_view import render_news
 from ui.dashboard import render_dashboard
 from ui.history_view import render_history
+from ui.forecast_history_view import render_forecast_history
 from ui.scenarios_view import render_scenarios
 from ui.scorecards import render_scorecards
 from config.settings import settings
@@ -37,6 +40,19 @@ from ui.triggers_view import render_triggers
 from ui.weights_view import render_weights
 
 init_db()
+# Keep V2 forecast records separate from legacy scenario-run history.
+# This initialization is idempotent and never inserts fabricated forecasts.
+forecast_db_error = None
+forecast_database = settings.database_url or settings.forecast_db_path
+try:
+    if settings.database_url:
+        from data.storage.postgres_forecast import PostgresForecastRegistry
+        PostgresForecastRegistry(settings.database_url)
+    else:
+        ForecastRegistry(settings.forecast_db_path)
+except Exception as exc:
+    # Do not leak credentials or a connection string into the public UI.
+    forecast_db_error = type(exc).__name__
 st.set_page_config(page_title=APP_TITLE, layout="wide")
 st.title(APP_TITLE)
 
@@ -56,7 +72,10 @@ if "shock_suggestion" not in st.session_state:
 
 sidebar = render_sidebar(shock_suggestion=st.session_state["shock_suggestion"])
 
-mode = st.radio("View", ["Analysis", "History", "Backtesting"], horizontal=True)
+mode = st.radio(
+    "View", ["Analysis", "History", "Backtesting", "Forecast Validation"],
+    horizontal=True,
+)
 
 if mode == "History":
     render_history()
@@ -64,6 +83,17 @@ if mode == "History":
 
 if mode == "Backtesting":
     render_backtest()
+    st.stop()
+
+if mode == "Forecast Validation":
+    if forecast_db_error:
+        st.error(f"Forecast database initialization failed: {forecast_db_error}")
+        st.caption("Set DATABASE_URL (PostgreSQL) in Streamlit secrets; local SQLite is for development.")
+    else:
+        try:
+            render_forecast_history(forecast_database)
+        except Exception as exc:
+            st.error(f"Forecast validation database error: {type(exc).__name__}")
     st.stop()
 
 
@@ -124,6 +154,15 @@ if st.button("Run Analysis", type="primary"):
     constraint_scores = build_constraint_scores(raw_data)
     fragility_scores = score_fragility(raw_data)
     constraint_total = float(sum(constraint_scores.values()))
+    missing_fragility = missing_fragility_components(fragility_scores)
+    if missing_fragility:
+        st.error(
+            "Fragility assessment incomplete. Regime and scenario weights "
+            "cannot be calculated reliably; missing: "
+            + ", ".join(missing_fragility)
+        )
+        render_scorecards(constraint_scores, fragility_scores)
+        st.stop()
     fragility_total = float(sum(fragility_scores.values()))
     previous_unemployment = st.session_state.get("previous_unemployment")
 
