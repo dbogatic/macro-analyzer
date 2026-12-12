@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from backtesting.evaluator import extract_downside_prob, evaluate_trend
+from backtesting.evaluator import extract_downside_prob, evaluate_trend, summarize_backtest_coverage
 from backtesting.historical_cases import HISTORICAL_CASES
 from backtesting.plots import plot_downside
 from backtesting.runner import run_backtest
@@ -13,22 +13,20 @@ _HY_SPREAD_AVAILABLE = {"inflation_cycle"}
 
 _SIGNAL_NOTES = {
     "gfc": (
-        "info",
-        "Credit spread uses a proxy for this period: Moody's Baa–10y Treasury spread scaled to HY-equivalent units. "
-        "The free FRED data tier restricts the standard HY spread series to recent years only. "
-        "The proxy tracks the same credit risk premium at investment-grade quality — direction and regime shifts "
-        "are reliable, though the absolute levels will differ from what the actual HY spread would have shown."
+        "warning",
+        "High-yield spread observations may be replaced by a 3.5x-scaled Baa–10y "
+        "proxy. This scaling is not empirically validated or equivalent to actual "
+        "high-yield spreads; interpret threshold crossings cautiously."
     ),
     "soft_landing": (
-        "info",
-        "Credit spread uses a proxy for this period (Baa–10y, same as GFC). "
-        "Impact is minimal — credit conditions were calm during 2018–2019 regardless of which measure is used. "
-        "All other signals (yield curve, unemployment, VIX, PCE) are fully available."
+        "warning",
+        "High-yield spread observations may be replaced by the same unvalidated "
+        "3.5x-scaled Baa–10y proxy; data availability must be verified at runtime."
     ),
     "inflation_cycle": (
-        "success",
-        "All data signals are available for this period including the actual HY spread. "
-        "This is the most complete and reliable backtest."
+        "info",
+        "Historical indicator coverage is checked at runtime. This analysis "
+        "reconstructs past scenarios; it is not an out-of-sample forecast test."
     ),
 }
 
@@ -48,6 +46,20 @@ def render_backtest() -> None:
     if st.button("Run backtest"):
         results = run_backtest(HISTORICAL_CASES[case_key])
         df = extract_downside_prob(results)
+        coverage = summarize_backtest_coverage(results)
+        st.caption(
+            f"Historical coverage: {coverage['valid_months']} of "
+            f"{coverage['total_months']} months generated scenarios; "
+            f"{coverage['excluded_months']} excluded for incomplete inputs."
+        )
+        if coverage["excluded_months"]:
+            st.warning(
+                "Historical scenario reconstructions are not validated point-in-time forecasts. "
+                "Missing inputs are not imputed or treated as benign conditions."
+            )
+            if coverage["missing_components"]:
+                st.write("Missing fragility components (months affected):", coverage["missing_components"])
+            st.write("Exclusion reasons (months affected):", coverage["exclusion_reasons"])
         trend = evaluate_trend(df)
 
         if "error" in trend:
