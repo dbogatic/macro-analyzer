@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from backtesting.evaluator import extract_downside_prob, evaluate_trend
+from backtesting.evaluator import extract_downside_prob, evaluate_trend, summarize_backtest_coverage
 from backtesting.historical_cases import HISTORICAL_CASES
 from backtesting.plots import plot_downside
 from backtesting.runner import run_backtest
@@ -48,6 +48,20 @@ def render_backtest() -> None:
     if st.button("Run backtest"):
         results = run_backtest(HISTORICAL_CASES[case_key])
         df = extract_downside_prob(results)
+        coverage = summarize_backtest_coverage(results)
+        st.caption(
+            f"Historical coverage: {coverage['valid_months']} of "
+            f"{coverage['total_months']} months generated scenarios; "
+            f"{coverage['excluded_months']} excluded for incomplete inputs."
+        )
+        if coverage["excluded_months"]:
+            st.warning(
+                "Historical scenario reconstructions are not validated point-in-time forecasts. "
+                "Missing inputs are not imputed or treated as benign conditions."
+            )
+            if coverage["missing_components"]:
+                st.write("Missing fragility components (months affected):", coverage["missing_components"])
+            st.write("Exclusion reasons (months affected):", coverage["exclusion_reasons"])
         trend = evaluate_trend(df)
 
         if "error" in trend:
