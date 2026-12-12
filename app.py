@@ -32,6 +32,7 @@ from ui.news_view import render_news
 from ui.dashboard import render_dashboard
 from ui.history_view import render_history
 from ui.forecast_history_view import render_forecast_history
+from ui.recession_research_view import render_recession_research
 from ui.scenarios_view import render_scenarios
 from ui.scorecards import render_scorecards
 from config.settings import settings
@@ -73,7 +74,7 @@ if "shock_suggestion" not in st.session_state:
 sidebar = render_sidebar(shock_suggestion=st.session_state["shock_suggestion"])
 
 mode = st.radio(
-    "View", ["Analysis", "History", "Backtesting", "Forecast Validation"],
+    "View", ["Analysis", "History", "Backtesting", "Recession Research", "Forecast Validation"],
     horizontal=True,
 )
 
@@ -83,6 +84,10 @@ if mode == "History":
 
 if mode == "Backtesting":
     render_backtest()
+    st.stop()
+
+if mode == "Recession Research":
+    render_recession_research()
     st.stop()
 
 if mode == "Forecast Validation":
