@@ -13,22 +13,20 @@ _HY_SPREAD_AVAILABLE = {"inflation_cycle"}
 
 _SIGNAL_NOTES = {
     "gfc": (
-        "info",
-        "Credit spread uses a proxy for this period: Moody's Baa–10y Treasury spread scaled to HY-equivalent units. "
-        "The free FRED data tier restricts the standard HY spread series to recent years only. "
-        "The proxy tracks the same credit risk premium at investment-grade quality — direction and regime shifts "
-        "are reliable, though the absolute levels will differ from what the actual HY spread would have shown."
+        "warning",
+        "High-yield spread observations may be replaced by a 3.5x-scaled Baa–10y "
+        "proxy. This scaling is not empirically validated or equivalent to actual "
+        "high-yield spreads; interpret threshold crossings cautiously."
     ),
     "soft_landing": (
-        "info",
-        "Credit spread uses a proxy for this period (Baa–10y, same as GFC). "
-        "Impact is minimal — credit conditions were calm during 2018–2019 regardless of which measure is used. "
-        "All other signals (yield curve, unemployment, VIX, PCE) are fully available."
+        "warning",
+        "High-yield spread observations may be replaced by the same unvalidated "
+        "3.5x-scaled Baa–10y proxy; data availability must be verified at runtime."
     ),
     "inflation_cycle": (
-        "success",
-        "All data signals are available for this period including the actual HY spread. "
-        "This is the most complete and reliable backtest."
+        "info",
+        "Historical indicator coverage is checked at runtime. This analysis "
+        "reconstructs past scenarios; it is not an out-of-sample forecast test."
     ),
 }
 
