@@ -12,6 +12,9 @@ from data.loaders.stooq_loader import get_gld_history
 BACKTEST_MARKET_SIGNALS = {
     "vix": "VIXCLS",
     "oil": "DCOILWTICO",
+    # The fragility model requires household debt service. Its omission meant
+    # every historical month was marked incomplete and no scenarios were drawn.
+    "debt_service": "TDSP",
 }
 
 # BAMLH0A0HYM2 is restricted to ~3 years on the free FRED API tier.
