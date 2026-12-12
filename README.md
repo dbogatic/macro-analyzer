@@ -501,7 +501,7 @@ The rule set is compact. Novel macro regimes — a sovereign debt crisis in a G7
 
 ---
 
-## Macro Analyzer 2.0 — forecast validation (development branch only)
+## Macro Analyzer 2.0 — statistical research and forecast validation
 
 The **Forecast Validation** Streamlit tab initializes and reads a separate SQLite
 database of registered statistical forecasts and their realized outcomes. It does
@@ -529,7 +529,9 @@ streamlit run app.py
 ```
 
 **Known limitations:** No automated forecast issuance, outcome ingestion,
-walk-forward validation, or persistent scheduled job is connected yet. The
+or persistent scheduled job is connected yet. Retrospective walk-forward
+research is available separately, but its results are not entered as issued
+forecasts. The
 legacy backtester remains separate from the vintage-aware research modules.
 The current outcome registry does not store a formal release-calendar rule or
 nominal prediction interval level; both must be addressed before definitive
@@ -538,7 +540,7 @@ predictive validation.
 
 ### Production PostgreSQL on Streamlit Community Cloud
 
-The `feature/forecasting-v2` branch supports **managed PostgreSQL** for
+The `main` branch supports **managed PostgreSQL** for
 persistent forecast data. This is separate from the legacy descriptive
 `macro_runs.db` database, which remains local SQLite and is **not**
 durable on ephemeral Streamlit hosting.
@@ -555,8 +557,8 @@ durable on ephemeral Streamlit hosting.
    Do **not** commit credentials to GitHub or share them in chat. Use the
    provider's connection-pooling URL if it is recommended for hosted apps,
    and ensure its connection mode supports your usage.
-3. Deploy the **development branch** for testing instead of replacing the
-   production `main` deployment. The app automatically initializes its
+3. Deploy the intended branch (currently `main`) after checking hosting
+   configuration and database access. The app automatically initializes its
    PostgreSQL forecast tables and append-only triggers at startup.
 4. Open **Forecast Validation**. Initially it correctly reports no registered
    statistical forecasts. This confirms database initialization but does
@@ -576,6 +578,48 @@ PostgreSQL changes do not migrate pre-existing SQLite data. If existing
 forecasts need to be moved, plan an explicit, audited migration before
 enabling production writes.
 
-**Future work:** scheduled forecast issuance, outcome ingestion, verified
-point-in-time walk-forward evaluation, and a persistence strategy for the
-legacy `runs` history are not yet complete.
+**Future work:** scheduled forecast issuance, outcome ingestion, live FRED/ALFRED
+research validation, NBER release-aware labels, and a persistence strategy for
+the legacy `runs` history are not yet complete.
+
+### Retrospective recession research (experimental)
+
+The **Recession Research** Streamlit view reads a JSON artifact produced by an
+explicit historical experiment. It does **not** display a current recession
+probability, and it does not backdate entries into the production forecast
+database. Run a small exploratory experiment from the project root:
+
+```bash
+python -m scripts.run_recession_research --start 1980-01 --end 2023-12 --horizon 6 --step-months 3 --min-train 24
+```
+
+This example uses quarterly prediction origins and makes approximately 528
+ALFRED feature requests plus a FRED USREC range request. Monthly origins
+(`--step-months 1 --min-train 60`) are more expensive. The historical data
+request requires `FRED_API_KEY` in the local, ignored `.env`. Completed
+reports are written to ignored `research_outputs/` as JSON and CSV. Open the
+application's **Recession Research** view and load the JSON report to inspect
+coverage, model predictions, expanding historical base-rate benchmark, Brier
+scores, and log loss.
+
+**Research design:** Three observed features use *as-of-origin ALFRED vintages*:
+unemployment rate (UNRATE), 10Y–2Y Treasury spread (DGS10 minus DGS2), and
+three-month unemployment change. The label is whether **any** USREC recession
+month occurs in the next 6 or 12 *complete* calendar months. A penalized
+logistic model is re-estimated on a growing training sample, with a training-only
+standardization step. Only completed labels with an additional assumed
+12-month knowledge delay enter training. Missing and stale feature observations
+are excluded explicitly; no final-revised predictor is silently substituted.
+
+**Material limitations:** USREC is a final historical recession chronology.
+The 12-month label delay is a *conservative research convention*, not
+reconstruction of the actual date when NBER announced or revised a turning
+point. Historical estimates are simulations, not forecasts actually issued
+at those dates. Observations with overlapping outcome horizons are serially
+dependent; the resulting Brier scores and log loss cannot establish
+statistical significance or a calibrated model. No recession probability
+should be presented as decision-ready until live data coverage, historical
+publication availability, stability, and appropriate baselines are verified.
+
+Sources: [FRED/ALFRED real-time vintage documentation](https://fred.stlouisfed.org/docs/api/fred/realtime_period.html);
+[FRED USREC recession indicator](https://fred.stlouisfed.org/series/USREC).
