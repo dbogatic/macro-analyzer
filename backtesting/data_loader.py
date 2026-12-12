@@ -12,16 +12,15 @@ from data.loaders.stooq_loader import get_gld_history
 BACKTEST_MARKET_SIGNALS = {
     "vix": "VIXCLS",
     "oil": "DCOILWTICO",
-    # The fragility model requires household debt service. Its omission meant
-    # every historical month was marked incomplete and no scenarios were drawn.
+    # Required by historical fragility scoring. Missing observations remain missing.
     "debt_service": "TDSP",
 }
 
 # BAMLH0A0HYM2 is restricted to ~3 years on the free FRED API tier.
 # For older periods we fall back to the Moody's Baa–10y Treasury spread,
-# which measures the same credit risk premium at investment-grade quality.
-# Scaling factor 3.5 maps it to approximate HY-spread equivalence so the
-# existing scoring thresholds (moderate 3.89%, high 7.0%) fire correctly.
+# which is an imperfect investment-grade proxy, NOT an equivalent HY spread.
+# The legacy 3.5x scaling is unvalidated; proxy-dependent historical scores
+# should not be treated as verified or calibrated forecasts.
 _HY_PROXY_SCALE = 3.5
 
 
