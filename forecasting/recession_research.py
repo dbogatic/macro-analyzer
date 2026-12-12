@@ -82,7 +82,9 @@ def build_research_rows(
             raise
         except Exception as exc:
             features = None
-            # HTTP exception text can contain request URLs with FRED API keys.\n            # Expose only the exception class in saved reports or UI.\n            reason = type(exc).__name__
+            # HTTP exception text can contain request URLs with FRED API keys.
+            # Expose only the exception class in saved reports or UI.
+            reason = type(exc).__name__
             errors[origin.isoformat()] = reason
         rows.append(OriginRow(
             origin=origin, features=features, target_end=end,
