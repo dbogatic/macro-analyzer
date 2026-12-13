@@ -52,20 +52,29 @@ def _safe_api_reason(response, key: str) -> str:
     return raw[:250]
 
 
-def probe_alfred_connection(*, api_key: str | None = None, session=None) -> dict[str, str]:
-    """One historical-vintage request. Raises sanitized errors on failure."""
-    observations = fetch_asof_series(
-        "UNRATE", date(2000, 6, 30), date(1999, 1, 1),
-        api_key=api_key, session=session,
-    )
-    if not observations:
-        raise RuntimeError("ALFRED preflight: UNRATE returned no as-of observations")
-    return {
-        "series": "UNRATE",
-        "vintage": "2000-06-30",
-        "observations": str(len(observations)),
-        "latest_observation": observations[-1].observation_date.isoformat(),
-    }
+def probe_alfred_connection(
+    *, as_of_date: date = date(2000, 6, 30),
+    observation_start: date = date(1950, 1, 1),
+    series_ids: tuple[str, ...] = ("UNRATE", "DGS10", "DGS2"),
+    api_key: str | None = None, session=None,
+) -> dict:
+    """Check every required ALFRED series at the actual intended vintage."""
+    results = {}
+    for series_id in series_ids:
+        observations = fetch_asof_series(
+            series_id, as_of_date, observation_start,
+            api_key=api_key, session=session,
+        )
+        if not observations:
+            raise RuntimeError(
+                f"ALFRED preflight: {series_id} returned no observations "
+                f"at vintage {as_of_date.isoformat()}"
+            )
+        results[series_id] = {
+            "count": len(observations),
+            "latest_observation": observations[-1].observation_date.isoformat(),
+        }
+    return {"vintage": as_of_date.isoformat(), "series": results}
 
 
 @dataclass(frozen=True)
