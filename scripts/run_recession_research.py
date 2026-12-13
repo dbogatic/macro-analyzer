@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from forecasting.recession_research import run_recession_research
+from data.loaders.alfred_loader import probe_alfred_connection
 
 
 def monthly_origins(start: str, end: str, *, step_months: int = 1) -> list[date]:
@@ -37,7 +38,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-train", type=int, default=60)
     parser.add_argument("--outcome-lag-months", type=int, default=12)
     parser.add_argument("--output-dir", default="research_outputs")
+    parser.add_argument("--preflight-only", action="store_true",
+                        help="Test one ALFRED historical vintage and exit without running research")
     args = parser.parse_args(argv)
+    if args.preflight_only:
+        print("Historical ALFRED preflight (one request, no credentials printed)...")
+        print(json.dumps(probe_alfred_connection(), indent=2))
+        return 0
+    print("Checking historical ALFRED access before the full experiment...")
+    print(json.dumps(probe_alfred_connection(), indent=2))
     origins = monthly_origins(args.start, args.end, step_months=args.step_months)
     if len(origins) > 600:
         parser.error("At most 600 forecast origins per invocation")
