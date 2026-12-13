@@ -47,8 +47,8 @@ def _safe_api_reason(response, key: str) -> str:
         return "API request rejected (no JSON error_message returned)"
     # Never leak an API key, full request URL, or arbitrary response content.
     raw = raw.replace(key, "[redacted]")
-    raw = re.sub(r"https?://\\S+", "[URL omitted]", raw)
-    raw = re.sub(r"(?i)(api_key\\s*[=:]\\s*)[^&\\s,;]+", r"\\1[redacted]", raw)
+    raw = re.sub(r"https?://\S+", "[URL omitted]", raw)
+    raw = re.sub(r"(?i)(api_key\s*[=:]\s*)[^&\s,;]+", r"\1[redacted]", raw)
     return raw[:250]
 
 
