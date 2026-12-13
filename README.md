@@ -590,17 +590,67 @@ probability, and it does not backdate entries into the production forecast
 database. Run a small exploratory experiment from the project root:
 
 ```bash
-python -m scripts.run_recession_research --start 1980-01 --end 2023-12 --horizon 6 --step-months 3 --min-train 24
+python -m scripts.run_recession_research --start 2006-01 --end 2023-12 --horizon 6 --preflight-only
+python -m scripts.run_recession_research --start 2006-01 --end 2023-12 --horizon 6 --step-months 3 --min-train 24
 ```
 
-This example uses quarterly prediction origins and makes approximately 528
-ALFRED feature requests plus a FRED USREC range request. Monthly origins
+The first command checks historical-vintage availability for UNRATE, DGS10,
+and DGS2 at the first selected origin without running the full experiment.
+The second uses 72 quarterly prediction origins and requests approximately
+216 ALFRED feature series-vintages plus the USREC range. The previously
+documented 1980 start fails the preflight because DGS10 cannot be retrieved
+as an ALFRED vintage for January 1980 (HTTP 400). Availability of older
+observations in FRED does not establish availability of older ALFRED vintages.
+Monthly origins
 (`--step-months 1 --min-train 60`) are more expensive. The historical data
 request requires `FRED_API_KEY` in the local, ignored `.env`. Completed
 reports are written to ignored `research_outputs/` as JSON and CSV. Open the
 application's **Recession Research** view and load the JSON report to inspect
 coverage, model predictions, expanding historical base-rate benchmark, Brier
 scores, and log loss.
+
+### First completed empirical experiment (December 12, 2026)
+
+**Status: research-only; do not deploy this model for live recession probabilities.**
+Results below were produced locally from the 6-month, 2006-01 through
+2023-12, quarterly-origin (`--step-months 3`) experiment with
+`--min-train 24`. This is a *retrospective simulation*, not forecasts actually
+issued during those periods. The results artifact remains local under
+`research_outputs/usrec_h6_2006-01_2023-12_step3.json`, which is excluded
+from Git; the numbers below are a documented reference, not dynamically
+refreshed figures.
+
+| Research diagnostic | Result |
+| --- | ---: |
+| Scheduled historical origins | 72 |
+| Evaluated retrospective predictions | 42 |
+| Excluded (insufficient matured training data) | 30 |
+| Data fetch errors | 0 |
+| Positive outcomes in evaluated set | 2 |
+| Model Brier score (lower is better) | 0.120622 |
+| Expanding historical base-rate Brier score | **0.076008** |
+| Model log loss (lower is better) | 0.985758 |
+| Expanding historical base-rate log loss | **0.307138** |
+
+The model **underperformed the simple expanding base-rate benchmark** on
+both metrics. Its Brier score is about 59% higher than the benchmark's.
+Extreme estimates were particularly problematic: at the July 2020 origin
+the model output approximately 100% for a *new recession within the next six
+complete calendar months*, but the target outcome was zero. The COVID-19
+dislocation is an important sensitivity to inspect, **not a reason to drop
+unfavorable evaluation observations**. Only two evaluated origins were
+positive, so discrimination, calibration, and significance are not
+established. The overlapping six-month labels are serially dependent.
+
+**Next research gates:** investigate the 2020 extremes and coefficient
+stability; evaluate leakage, publication and NBER determination timing;
+compare alternative specifications and appropriate benchmark models; and
+expand the number of independent recession episodes where true point-in-time
+coverage permits. Record both full-sample and explicitly labeled
+COVID-sensitivity results. Do **not** convert these retrospective research
+predictions into historically issued forecast records in PostgreSQL.
+The separate **Forecast Validation** tab remains empty until genuinely
+issued forecasts and realized outcomes are registered.
 
 **Research design:** Three observed features use *as-of-origin ALFRED vintages*:
 unemployment rate (UNRATE), 10Y–2Y Treasury spread (DGS10 minus DGS2), and
