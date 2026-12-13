@@ -41,13 +41,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preflight-only", action="store_true",
                         help="Test one ALFRED historical vintage and exit without running research")
     args = parser.parse_args(argv)
-    if args.preflight_only:
-        print("Historical ALFRED preflight (one request, no credentials printed)...")
-        print(json.dumps(probe_alfred_connection(), indent=2))
-        return 0
-    print("Checking historical ALFRED access before the full experiment...")
-    print(json.dumps(probe_alfred_connection(), indent=2))
     origins = monthly_origins(args.start, args.end, step_months=args.step_months)
+    if len(origins) > 600:
+        parser.error("At most 600 forecast origins per invocation")
+    if not origins:
+        parser.error("No forecast origins selected")
+    print(
+        "Checking all three historical ALFRED feature series at the first "
+        "requested forecast origin; credentials are not printed...",
+        flush=True,
+    )
+    try:
+        diagnostic = probe_alfred_connection(as_of_date=origins[0])
+    except Exception as exc:
+        # ALFRED API failures are sanitized by the loader. No API key or URL.
+        print(f"ALFRED preflight FAILED: {exc}", flush=True)
+        return 1
+    print(json.dumps(diagnostic, indent=2), flush=True)
+    if args.preflight_only:
+        return 0
     if len(origins) > 600:
         parser.error("At most 600 forecast origins per invocation")
     if not origins:
