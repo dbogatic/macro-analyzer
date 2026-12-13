@@ -10,7 +10,7 @@ from datetime import date
 
 import pandas as pd
 
-from data.loaders.alfred_loader import fetch_asof_series
+from data.loaders.alfred_loader import AlfredAPIError, fetch_asof_series
 from data.loaders.fred_loader import load_series_range
 from forecasting.recession_model import OriginRow, recession_outcomes, walk_forward
 
@@ -80,10 +80,17 @@ def build_research_rows(
             reason = ""
         except (KeyboardInterrupt, SystemExit):
             raise
+        except AlfredAPIError as exc:
+            if exc.status_code in (400, 401, 403, 404, 422):
+                raise RuntimeError(
+                    f"ALFRED preflight failed at {origin.isoformat()}: {exc}"
+                ) from None
+            features = None
+            reason = f"ALFRED_HTTP_{exc.status_code}"
+            errors[origin.isoformat()] = reason
         except Exception as exc:
             features = None
-            # HTTP exception text can contain request URLs with FRED API keys.
-            # Expose only the exception class in saved reports or UI.
+            # Avoid saving original exceptions that might expose credentials.
             reason = type(exc).__name__
             errors[origin.isoformat()] = reason
         rows.append(OriginRow(

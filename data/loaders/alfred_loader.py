@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from math import isfinite
+import re
+import time
 from typing import Mapping
 
 import pandas as pd
@@ -24,6 +26,55 @@ import requests
 from config.settings import settings
 
 _ENDPOINT = "https://api.stlouisfed.org/fred/series/observations"
+
+class AlfredAPIError(RuntimeError):
+    """Sanitized failure: neither request URLs nor credentials are retained."""
+    def __init__(self, series_id: str, status_code: int, reason: str):
+        self.status_code = status_code
+        self.series_id = series_id
+        self.reason = reason
+        super().__init__(f"FRED {series_id}: HTTP {status_code}: {reason}")
+
+
+def _safe_api_reason(response, key: str) -> str:
+    """Limit diagnostics to the documented API error_message, sans secrets."""
+    try:
+        payload = response.json()
+        raw = payload.get("error_message", "") if isinstance(payload, dict) else ""
+    except (ValueError, TypeError):
+        raw = ""
+    if not isinstance(raw, str) or not raw:
+        return "API request rejected (no JSON error_message returned)"
+    # Never leak an API key, full request URL, or arbitrary response content.
+    raw = raw.replace(key, "[redacted]")
+    raw = re.sub(r"https?://\S+", "[URL omitted]", raw)
+    raw = re.sub(r"(?i)(api_key\s*[=:]\s*)[^&\s,;]+", r"\1[redacted]", raw)
+    return raw[:250]
+
+
+def probe_alfred_connection(
+    *, as_of_date: date = date(2000, 6, 30),
+    observation_start: date = date(1950, 1, 1),
+    series_ids: tuple[str, ...] = ("UNRATE", "DGS10", "DGS2"),
+    api_key: str | None = None, session=None,
+) -> dict:
+    """Check every required ALFRED series at the actual intended vintage."""
+    results = {}
+    for series_id in series_ids:
+        observations = fetch_asof_series(
+            series_id, as_of_date, observation_start,
+            api_key=api_key, session=session,
+        )
+        if not observations:
+            raise RuntimeError(
+                f"ALFRED preflight: {series_id} returned no observations "
+                f"at vintage {as_of_date.isoformat()}"
+            )
+        results[series_id] = {
+            "count": len(observations),
+            "latest_observation": observations[-1].observation_date.isoformat(),
+        }
+    return {"vintage": as_of_date.isoformat(), "series": results}
 
 
 @dataclass(frozen=True)
@@ -65,24 +116,37 @@ def fetch_asof_series(
         raise RuntimeError("FRED_API_KEY is required for vintage requests")
 
     requester = session if session is not None else requests
-    response = requester.get(
-        _ENDPOINT,
-        params={
-            "series_id": series_id,
-            "api_key": key,
-            "file_type": "json",
-            "realtime_start": asof.isoformat(),
-            "realtime_end": asof.isoformat(),
-            "observation_start": start.isoformat(),
-            "observation_end": asof.isoformat(),
-            "limit": 100000,
-        },
-        timeout=30,
-    )
-    response.raise_for_status()
+    params = {
+        "series_id": series_id,
+        "api_key": key,
+        "file_type": "json",
+        "realtime_start": asof.isoformat(),
+        "realtime_end": asof.isoformat(),
+        "observation_start": start.isoformat(),
+        "observation_end": asof.isoformat(),
+        "limit": 100000,
+    }
+    for attempt in range(3):
+        try:
+            response = requester.get(_ENDPOINT, params=params, timeout=30)
+        except requests.RequestException as exc:
+            # Do not retain the original exception: it may include a URL + key.
+            if attempt < 2:
+                time.sleep(1 + attempt)
+                continue
+            raise RuntimeError(f"ALFRED transport failure: {type(exc).__name__}") from None
+        # Test doubles may omit status_code for successful responses.
+        code = getattr(response, "status_code", 200)
+        if code in (429, 500, 502, 503, 504) and attempt < 2:
+            time.sleep(1 + attempt)
+            continue
+        if code >= 400:
+            raise AlfredAPIError(series_id, code, _safe_api_reason(response, key))
+        break
     payload = response.json()
     if "error_code" in payload:
-        raise RuntimeError(f"FRED vintage request failed: {payload.get('error_message', 'unknown error')}")
+        raise AlfredAPIError(series_id, int(payload.get("error_code") or 0),
+                             _safe_api_reason(response, key))
     if "observations" not in payload:
         raise ValueError("FRED vintage response has no observations field")
 
