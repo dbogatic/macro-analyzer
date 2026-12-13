@@ -135,7 +135,8 @@ def fetch_asof_series(
                 time.sleep(1 + attempt)
                 continue
             raise RuntimeError(f"ALFRED transport failure: {type(exc).__name__}") from None
-        # Legacy test doubles omit status_code for successful responses. Real\n        # requests.Response objects always provide this attribute.\n        code = getattr(response, "status_code", 200)
+        # Test doubles may omit status_code for successful responses.
+        code = getattr(response, "status_code", 200)
         if code in (429, 500, 502, 503, 504) and attempt < 2:
             time.sleep(1 + attempt)
             continue
