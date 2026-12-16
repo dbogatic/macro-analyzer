@@ -212,7 +212,7 @@ array means there was insufficient direct evidence and will be Unassessed.
 
 
 def analyze_constraints(events: list[dict], headlines: list[dict],
-                        *, client=None) -> dict:
+                        *, client=None, now: datetime | None = None) -> dict:
     if not events:
         return empty_constraint_analysis([], "No events to analyze.")
     if not headlines:
@@ -241,7 +241,7 @@ def analyze_constraints(events: list[dict], headlines: list[dict],
             response_format={"type": "json_object"}, temperature=0,
         )
         raw = json.loads(response.choices[0].message.content or "{}")
-        return validate_constraint_analysis(raw, events, headlines)
+        return validate_constraint_analysis(raw, events, headlines, now=now)
     except Exception as exc:
         return empty_constraint_analysis(
             events, f"Constraint screening unavailable ({type(exc).__name__})."
