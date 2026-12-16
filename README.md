@@ -1,6 +1,6 @@
 # Macro Analyzer — FRED Macro Risk Monitor
 
-**Status:** An informational, source-attributed macroeconomic indicator dashboard. The main Streamlit application no longer produces its own recession probabilities, three-scenario percentage weights, or proprietary economic-regime predictions.
+**Status:** Source-attributed macroeconomic risk monitor with recent news, evidence-constrained geopolitical shock assessment, and short/long analytical reports. The main Streamlit application does **not** produce its own recession probabilities, three-scenario percentage weights, or proprietary economic-regime predictions.
 
 Instead it retrieves published data series through the [Federal Reserve Economic Data (FRED)](https://fred.stlouisfed.org/) API. It displays **observation dates**, data freshness, 3- and 12-month changes, visual histories, and links to source definitions. It does not recommend trades, portfolios, or financial planning actions.
 
@@ -34,9 +34,20 @@ Instead it retrieves published data series through the [Federal Reserve Economic
 - **Historical FRED data may be revised.** The displayed observation date is not a reconstructed release timestamp or historical vintage. Dates differ by source frequency; stale/missing data are explicitly flagged.
 - **Claims comparisons** use 13 and 52 weeks; other indicators use approximately 3- and 12-month comparisons (with frequency-specific alignment). The application reports **differences** in original displayed series units, not expected changes.
 
+## News intelligence, automatic shock severity, and reports
+
+The main application now includes optional **recent macro/geopolitical news retrieval** from NewsAPI, **automatic severity classification**, and **short or long source-indexed reports**. These are not part of the retired statistical recession model.
+
+- NewsAPI retrieval looks at a seven-day window, exposes publication dates and clickable article links, removes invalid and duplicate articles, and accepts up to three additional keywords. The retrieval can fail or have limited coverage; missing headlines are **not** evidence that no shock exists.
+- The default shock assessment is **Automatic** using OpenAI only when NEWSAPI_KEY and OPENAI_API_KEY are configured and qualifying recent articles are available. Its states are **None, Moderate, Severe, or Unassessed**. None means no material disruption was found *within this news sample*, not that the world has zero geopolitical risk. Severe requires supporting article IDs from at least two distinct publishers; this is a guardrail and not independent fact verification.
+- Published energy prices and geopolitical indices are **context**, not proof of disruptions. The assessment cites real, retrieved article IDs, states the reasoning and limitations, and never adjusts economic weights or generates our own recession probabilities.
+- **Manual override** is available. A written rationale is required. The report identifies the override as user judgment; the automated assessment remains visible.
+- Reports support **Short** and **Long** modes. They use published observed values with original source dates and sourced news. A deterministic report always works without the OpenAI API. An optional OpenAI-assisted narrative is clearly labeled as a draft requiring professional verification. Markdown export is available.
+- A newsfeed or LLM failure produces an explicit **Unassessed** state and a non-generative report; no fabricated severity or headline data are substituted.
+
 ## Quick start
 
-Prerequisites: Python 3.11 or newer, a FRED API key.
+Prerequisites: Python 3.11 or newer and a FRED API key. Optional NEWSAPI_KEY and OPENAI_API_KEY enable recent-news classification and AI-assisted narrative drafting.
 
 ```bash
 pip install -r requirements.txt
@@ -46,6 +57,8 @@ In your project-root `.env` file (not tracked by Git):
 
 ```dotenv
 FRED_API_KEY=your_own_key
+NEWSAPI_KEY=your_optional_newsapi_key
+OPENAI_API_KEY=your_optional_openai_api_key
 ```
 
 Run:
@@ -54,7 +67,7 @@ Run:
 streamlit run app.py
 ```
 
-The main page automatically loads the selected FRED series. Use **Refresh FRED data** to clear the six-hour data cache. Individual data-source failures appear as unavailable instead of aborting the entire dashboard.
+The main page automatically loads the selected FRED series. Use **Refresh indicator data** to clear the six-hour indicator-data cache and **Refresh news and reassess shock** to clear the 30-minute news/assessment cache. Individual data-source failures appear as unavailable instead of aborting the entire dashboard.
 
 Run offline tests (no API key needed):
 
@@ -70,6 +83,10 @@ python -m pytest -q
 - `data/geopolitical_loader.py` — optional validated researcher CSV importer, no separate API key.
 - `tests/test_energy_geopolitics.py` — offline verification of energy units, source identities, geopolitical schema, and graceful missing-data handling.
 - `tests/test_macro_monitor.py` — offline tests of source provenance, alignment, staleness, no proprietary probability calculations, and error isolation.
+- `data/news_intelligence.py` — fresh, filtered and attributed NewsAPI articles.
+- `llm/evidence_shock.py` — source-ID-backed severity assessment with no-data safeguards.
+- `llm/monitor_report.py` — deterministic and optionally AI-assisted short/long reports.
+- `tests/test_news_intelligence.py` — offline article, classification, override, and report tests.
 - [Model and data audit](docs/MODEL_AUDIT.md) — findings from the original proprietary macro engine.
 - [Product roadmap](docs/ROADMAP.md) — prioritized future work.
 
