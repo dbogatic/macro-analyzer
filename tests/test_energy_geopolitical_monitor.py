@@ -34,7 +34,7 @@ def test_energy_indicator_catalog_is_eia_and_keeps_original_units():
 def test_energy_snapshot_dollar_units_and_date_preserved():
     spec = next(s for s in INDICATORS if s.key == "brent_oil")
     values = pd.Series(
-        [88.0, 91.0], index=pd.to_datetime(["2026-09-16", "2026-12-15"])
+        [88.0, 91.0], index=pd.to_datetime(["2026-09-15", "2026-12-15"])
     )
     item = make_snapshot(spec, values, date(2026, 12, 16))
     assert item["observation_date"] == "2026-12-15"
