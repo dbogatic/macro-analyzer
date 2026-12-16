@@ -17,7 +17,7 @@ from config.settings import settings
 
 def build_monitor_evidence(
     indicators: list[dict], headlines: list[dict], assessment: dict,
-    *, now: datetime | None = None,
+    *, now: datetime | None = None, constraint_analysis: dict | None = None,
 ) -> dict:
     """Bound structured facts and source IDs; exclude unavailable numeric values."""
     now = now or datetime.now(timezone.utc)
@@ -49,12 +49,15 @@ def build_monitor_evidence(
         "indicators": records,
         "news": news,
         "assessment": {
-            "level": assessment.get("level", "Unassessed"),
-            "shock_type": assessment.get("shock_type", "Unknown"),
+            "status": assessment.get("status", "Unassessed"),
+            "events": assessment.get("events", []),
             "method": assessment.get("method", "not_assessed"),
             "reason": assessment.get("reason", ""),
             "limitations": assessment.get("limitations", ""),
-            "evidence_ids": assessment.get("evidence_ids", []),
+        },
+        "constraint_analysis": constraint_analysis or {
+            "items": [], "limitations": "Constraint analysis was not run.",
+            "method": "not_assessed",
         },
     }
 
@@ -106,62 +109,117 @@ def source_index(evidence: dict) -> str:
 
 
 def deterministic_report(evidence: dict, mode: str = "short") -> str:
+    """Source-linked event, constraint, and indicator summary without an LLM."""
     if mode not in {"short", "long"}:
         raise ValueError("Report mode must be short or long")
     a = evidence["assessment"]
+    constraint_items = {
+        x["event_id"]: x for x in evidence.get("constraint_analysis", {}).get("items", [])
+    }
     sections = [
         f"# Macro Risk Monitor — {mode.title()} Research Report",
         f"*Prepared {evidence['prepared_at_utc'][:10]} (UTC). Research/education only.*",
-        "## Geopolitical and energy-shock assessment",
-        f"**Severity:** {a['level']} ({a['method'].replace('_', ' ')}). {a['reason']}",
-        f"**Disruption type:** {a.get('shock_type', 'Unknown')}",
-        f"*Limitations:* {a['limitations'] or 'Assessment may be incomplete.'}",
-        "## Observed economic and market data",
+        "## Macro Shock Intelligence",
+        f"**Assessment status:** {a['status']} ({a['method'].replace('_', ' ')})",
+        a["reason"],
+        f"*Limitations:* {a['limitations'] or 'The news sample may be incomplete.'}",
     ]
-    data = evidence["indicators"]
-    if not data:
-        sections.append("No economic indicators were available.")
-    else:
-        # Short version is compact; include each distinct category by keeping
-        # all data in a single list but one line per source with date.
-        for item in data:
+    events = a.get("events", [])
+    if not events:
+        sections.append(
+            "No individually supported macro shocks were classified in this "
+            "sample. This is not evidence of zero real-world risk."
+        )
+    for event in events:
+        sections.extend([
+            f"### {event['id']}: {event['title']}",
+            f"**Type(s):** {', '.join(event['shock_types'])}",
+            f"**Severity:** {event['severity']} | "
+            f"**Event status:** {event['status']} | "
+            f"**Evidence confidence:** {event['confidence']}",
+            f"**Potential transmission channels (not observed causation):** "
+            f"{', '.join(event['channels']) or 'Unassessed'}",
+            f"**Evidence:** {', '.join('['+i+']' for i in event['evidence_ids']) or 'No article evidence (manual judgment)'}",
+            f"**Method:** {event['method'].replace('_', ' ')}. {event['reason']}",
+            f"*Uncertainty:* {event['limitations']}",
+        ])
+        screen = constraint_items.get(event["id"])
+        if event.get("method") == "manual_override":
             sections.append(
-                f"- **{item['name']}** [{item['id']}]: "
-                f"{_as_number(item['value'], item['unit'])}, "
-                f"observed {item['observation_date'] or 'unknown'} "
-                f"(**{item['status']}**); 3-month change "
-                f"{_change(item['change_3m'], item['unit'])}; 12-month change "
-                f"{_change(item['change_12m'], item['unit'])}."
+                "**Policy constraints:** Unassessed for this user-overridden "
+                "event; earlier automated screening cannot verify the override."
             )
-            if mode == "long" and item["notes"]:
-                sections.append(f"  - Context: {item['notes']}")
-    sections.extend(["## Recent news context"])
+        elif not screen or screen["status"] not in ("Preliminary", "Not applicable"):
+            why = (screen or {}).get("reason", "No constraint screen available.")
+            sections.append(f"**Policy constraints:** Unassessed — {why}")
+        elif screen["status"] == "Not applicable":
+            sections.append("**Policy constraints:** Not applicable to a documented policymaker action.")
+        else:
+            sections.extend([
+                f"**Policy actor:** {screen['actor']}",
+                f"**Reported/proposed action:** {screen['proposed_action']}",
+                f"**Action evidence:** {', '.join('['+i+']' for i in screen['action_evidence_ids'])}",
+            ])
+            for c in screen["constraints"][:2 if mode == "short" else 6]:
+                sections.append(
+                    f"- **{c['category']} ({c['effect']}; {c['strength']})**: "
+                    f"{c['statement']} "
+                    f"({', '.join('['+i+']' for i in c['evidence_ids'])}) — "
+                    "attributed report, not verified bindingness."
+                )
+            if mode == "long":
+                for item in screen["conditional_outcomes"]:
+                    sections.append(f"- Conditional outcome (not forecast): {item}")
+                for item in screen["monitoring_triggers"]:
+                    sections.append(f"- Observable monitoring trigger: {item}")
+                if screen["counterevidence_ids"]:
+                    sections.append(
+                        "- Counterevidence to review: " +
+                        ", ".join("["+i+"]" for i in screen["counterevidence_ids"])
+                    )
+    sections.append("## Observed economic and market data")
+    for item in evidence["indicators"]:
+        sections.append(
+            f"- **{item['name']}** [{item['id']}]: "
+            f"{_as_number(item['value'], item['unit'])}, "
+            f"observed {item['observation_date'] or 'unknown'} "
+            f"(**{item['status']}**); 3-month change "
+            f"{_change(item['change_3m'], item['unit'])}; 12-month change "
+            f"{_change(item['change_12m'], item['unit'])}."
+        )
+        if mode == "long" and item["notes"]:
+            sections.append(f"  - Context: {item['notes']}")
+    if not evidence["indicators"]:
+        sections.append("No economic indicators were available.")
+    sections.append("## Recent news context")
     if evidence["news"]:
-        limit = 8 if mode == "short" else 12
-        for n in evidence["news"][:limit]:
+        for n in evidence["news"][:8 if mode == "short" else 12]:
             sections.append(
                 f"- [{n['id']}] **Reported by {n['source']} ({n['published']}):** "
                 + _safe_link(n["title"], n["url"])
             )
     else:
-        sections.append("No recent news context was available. Shock severity is not validated by news.")
-
+        sections.append("No qualifying recent source-linked headlines were available.")
     if mode == "long":
         sections.extend([
             "## Interpretation controls",
-            "- A change in an indicator is not automatically evidence of a particular cause.",
-            "- Geopolitical reports must be distinguished from confirmed operational disruptions.",
-            "- Rates, spreads, and economic releases have different observation dates and may be revised.",
-            "- No custom recession probability, portfolio recommendation, or causal inference is presented.",
-            "## Planning considerations",
-            "Consider exposure to inflation and energy costs, liquidity and financing needs,"
-            " employment-related cash-flow risks, and retirement withdrawal resilience,"
-            " subject to client-specific circumstances. These are questions to investigate, not prescriptions.",
+            "- Policy preferences and stated intentions are distinct from material constraints.",
+            "- A constraint can enable, delay, raise the cost of, or limit a policy response.",
+            "- Reported constraints have not been independently established as legally binding.",
+            "- Macroeconomic indicators are context, not proof that a reported event caused their movements.",
+            "- Competing explanations and new evidence can change the assessment.",
+            "## Financial-planning considerations",
+            "Investigate exposure to purchasing power, employment and income, "
+            "financing costs, liquidity, and retirement withdrawal resilience "
+            "without treating any one shock as an investment instruction.",
         ])
     sections.extend([
         "## Caveats",
-        "Observations and publisher-reported claims are not verified historical release vintages."
-        " A manual severity override reflects user judgment, not model validation.",
+        "Geopolitical Alpha-inspired constraint screening is an independent "
+        "educational adaptation, not the author's validated proprietary framework. "
+        "No custom shock probabilities, aggregate risk scores or recession forecasts "
+        "are generated. News accounts and economic observations are not independently "
+        "verified policy or causal evidence.",
         source_index(evidence),
     ])
     return "\n\n".join(sections)
@@ -179,9 +237,15 @@ a rising oil price nor news attention confirms an energy disruption. Never
 state a recession probability beyond a published, correctly characterized
 external *nowcast* provided in the evidence; never create any new scenario,
 geopolitical, or recession probabilities or asset-allocation instructions.
-Mention missing and stale data where relevant. State disruption type separately
-from severity, using Unknown when not assessed; never infer type from severity.
-Never treat 'Unassessed' as no risk. A manual override is explicitly a user judgment.
+Mention missing and stale data where relevant. Report each separate event and
+its independent types, severity, status, transmission channels and qualitative
+evidence confidence. Report policy constraints ONLY when individually source
+linked, and separately label them as preliminary interpretations, never verified
+legal holdings. Do not invent policymakers, sources, constraints, causal effects,
+binding strength, probabilities or aggregate shock scores.
+Differentiate policy preferences from material constraints and present the time
+dimension as an overlay. Never treat Unassessed as no risk. Manual override is
+explicit user judgment.
 
 For short: 200–400 words, concise executive summary, 3–5 material observations,
 evidence and uncertainty, and neutral planning considerations.
