@@ -50,6 +50,7 @@ def build_monitor_evidence(
         "news": news,
         "assessment": {
             "level": assessment.get("level", "Unassessed"),
+            "shock_type": assessment.get("shock_type", "Unknown"),
             "method": assessment.get("method", "not_assessed"),
             "reason": assessment.get("reason", ""),
             "limitations": assessment.get("limitations", ""),
@@ -112,7 +113,8 @@ def deterministic_report(evidence: dict, mode: str = "short") -> str:
         f"# Macro Risk Monitor — {mode.title()} Research Report",
         f"*Prepared {evidence['prepared_at_utc'][:10]} (UTC). Research/education only.*",
         "## Geopolitical and energy-shock assessment",
-        f"**{a['level']}** ({a['method'].replace('_', ' ')}). {a['reason']}",
+        f"**Severity:** {a['level']} ({a['method'].replace('_', ' ')}). {a['reason']}",
+        f"**Disruption type:** {a.get('shock_type', 'Unknown')}",
         f"*Limitations:* {a['limitations'] or 'Assessment may be incomplete.'}",
         "## Observed economic and market data",
     ]
@@ -177,8 +179,9 @@ a rising oil price nor news attention confirms an energy disruption. Never
 state a recession probability beyond a published, correctly characterized
 external *nowcast* provided in the evidence; never create any new scenario,
 geopolitical, or recession probabilities or asset-allocation instructions.
-Mention missing and stale data where relevant. Never treat 'Unassessed' as no
-risk. A manual override is explicitly a user judgment.
+Mention missing and stale data where relevant. State disruption type separately
+from severity, using Unknown when not assessed; never infer type from severity.
+Never treat 'Unassessed' as no risk. A manual override is explicitly a user judgment.
 
 For short: 200–400 words, concise executive summary, 3–5 material observations,
 evidence and uncertainty, and neutral planning considerations.
