@@ -47,10 +47,6 @@ def test_weekly_claims_yoy_compares_exactly_52_weeks(monkeypatch):
     assert result == pytest.approx(expected)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="app.py currently derives prior unemployment from Streamlit session runs",
-)
 def test_labor_momentum_does_not_depend_on_previous_app_run():
     app = (Path(__file__).resolve().parents[1] / "app.py").read_text(
         encoding="utf-8"
