@@ -12,7 +12,7 @@ from config.settings import settings
 from data.geopolitical_loader import fetch_geopolitical_snapshots
 from data.monitor_indicators import fetch_monitor_snapshots
 from data.news_intelligence import fetch_recent_news
-from llm.evidence_shock import classify_shock_evidence, unassessed
+from llm.evidence_shock import SHOCK_TYPES, classify_shock_evidence, unassessed
 from llm.monitor_report import build_monitor_evidence, create_monitor_report
 from ui.macro_monitor_view import render_monitor
 
@@ -119,7 +119,7 @@ with st.expander(f"Recent source-linked headlines ({len(headlines)})", expanded=
         st.markdown(f"[Read original article]({h['url']})")
 
 st.divider()
-st.subheader("Geopolitical / energy shock severity")
+st.subheader("Reported disruption: type and severity")
 st.caption(
     "Automatic classification is the default. Severe requires news evidence from "
     "at least two distinct publishers; this corroboration check does not guarantee "
@@ -135,7 +135,8 @@ else:
     )
     auto_assessment = unassessed(reason)
 
-st.write(f"**Automatic assessment: {auto_assessment['level']}**")
+st.write(f"**Automatic severity: {auto_assessment['level']}**")
+st.write(f"**Primary disruption type: {auto_assessment.get('shock_type', 'Unknown')}**")
 st.write(auto_assessment["reason"])
 st.caption(auto_assessment["limitations"])
 for h in auto_assessment.get("evidence", []):
@@ -154,6 +155,12 @@ if mode == "Manual override":
     manual_level = st.selectbox(
         "Your severity assessment", ["Unassessed", "None", "Moderate", "Severe"]
     )
+    if manual_level == "None":
+        manual_type = "None identified"
+    elif manual_level == "Unassessed":
+        manual_type = "Unknown"
+    else:
+        manual_type = st.selectbox("Primary disruption type", SHOCK_TYPES)
     manual_reason = st.text_input(
         "Override rationale", placeholder="Explain the evidence supporting your judgment"
     )
@@ -161,6 +168,7 @@ if mode == "Manual override":
         effective_assessment = {
             **auto_assessment,
             "level": manual_level,
+            "shock_type": manual_type,
             "reason": manual_reason.strip()[:700],
             "method": "manual_override",
             "limitations": "User-selected assessment; not an independently validated "
