@@ -8,7 +8,7 @@ equivalent to point-in-time ALFRED vintages.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from typing import Callable
 
 import pandas as pd
@@ -37,6 +37,13 @@ class IndicatorSpec:
 # USREC and smoothed probabilities are deliberately NOT included: retrospective
 # recession-state labels are not a forward-looking recession forecast.
 INDICATORS: tuple[IndicatorSpec, ...] = (
+    IndicatorSpec(
+        "industrial_production", "Industrial production growth (YoY)",
+        "INDPRO", "Growth / activity", "%", "monthly", 65,
+        transformation="yoy12",
+        notes="Federal Reserve industrial production index, transformed to "
+              "year-over-year percentage change; revisions may affect history.",
+    ),
     IndicatorSpec(
         "unemployment", "Unemployment rate", "UNRATE", "Labor market",
         "%", "monthly", 65,
