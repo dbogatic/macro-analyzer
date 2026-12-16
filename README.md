@@ -1,6 +1,6 @@
 # Macro Analyzer — FRED Macro Risk Monitor
 
-**Status:** Source-attributed macroeconomic risk monitor with recent news, evidence-constrained geopolitical shock assessment, and short/long analytical reports. The main Streamlit application does **not** produce its own recession probabilities, three-scenario percentage weights, or proprietary economic-regime predictions.
+**Status:** Source-attributed macroeconomic risk monitor with multi-event Macro Shock Intelligence, experimental constraint screening, and short/long analytical reports. The main Streamlit application does **not** produce its own recession probabilities, three-scenario percentage weights, or proprietary economic-regime predictions.
 
 Instead it retrieves published data series through the [Federal Reserve Economic Data (FRED)](https://fred.stlouisfed.org/) API. It displays **observation dates**, data freshness, 3- and 12-month changes, visual histories, and links to source definitions. It does not recommend trades, portfolios, or financial planning actions.
 
@@ -34,17 +34,70 @@ Instead it retrieves published data series through the [Federal Reserve Economic
 - **Historical FRED data may be revised.** The displayed observation date is not a reconstructed release timestamp or historical vintage. Dates differ by source frequency; stale/missing data are explicitly flagged.
 - **Claims comparisons** use 13 and 52 weeks; other indicators use approximately 3- and 12-month comparisons (with frequency-specific alignment). The application reports **differences** in original displayed series units, not expected changes.
 
-## News intelligence, automatic shock severity, and reports
+## Macro Shock Intelligence, constraint screening, and reports
 
-The main application now includes optional **recent macro/geopolitical news retrieval** from NewsAPI, **automatic severity classification**, and **short or long source-indexed reports**. These are not part of the retired statistical recession model.
+The main application uses published macro/energy indicators, a bounded seven-day
+NewsAPI sample, and optional OpenAI-assisted research screening. These are
+**source-linked interpretations**, not predictions, independent fact verification
+or a revived proprietary recession/scenario engine.
 
-- NewsAPI retrieval looks at a seven-day window, exposes publication dates and clickable article links, removes invalid and duplicate articles, and accepts up to three additional keywords. The retrieval can fail or have limited coverage; missing headlines are **not** evidence that no shock exists.
-- The default shock assessment is **Automatic** using OpenAI only when NEWSAPI_KEY and OPENAI_API_KEY are configured and qualifying recent articles are available. Its states are **None, Moderate, Severe, or Unassessed**. None means no material disruption was found *within this news sample*, not that the world has zero geopolitical risk. Severe requires supporting article IDs from at least two distinct publishers; this is a guardrail and not independent fact verification.
-- **Disruption type** is recorded independently from **severity**. Types include energy supply, shipping/trade, military/security, sanctions/policy, financial system, or other; severity remains None, Moderate, Severe, or Unassessed. An unassessed type is shown as Unknown, not inferred from market movements. Both fields are included in short and long reports, including when the user supplies a reasoned manual override.
-- Published energy prices and geopolitical indices are **context**, not proof of disruptions. The assessment cites real, retrieved article IDs, states the reasoning and limitations, and never adjusts economic weights or generates our own recession probabilities.
-- **Manual override** is available. A written rationale is required. The report identifies the override as user judgment; the automated assessment remains visible.
-- Reports support **Short** and **Long** modes. They use published observed values with original source dates and sourced news. A deterministic report always works without the OpenAI API. An optional OpenAI-assisted narrative is clearly labeled as a draft requiring professional verification. Markdown export is available.
-- A newsfeed or LLM failure produces an explicit **Unassessed** state and a non-generative report; no fabricated severity or headline data are substituted.
+**Event-level shock intelligence**
+
+- Classifies up to five distinct events, each with up to three types: energy supply,
+  financial system, geopolitical/security, trade/supply chain, monetary/fiscal policy,
+  labor/economic activity, public health/climate, cyber/infrastructure, or other.
+- Severity is **Moderate** (credible threat or uncertain disruption) or **Severe**
+  (reported material operational disruption; at least two distinct publishers and
+  reported/resolving event status required). **Unassessed** applies when screening
+  is unavailable; no events in a sample is not proof of no real-world risk.
+- Event status is emerging threat, reported disruption, resolving, or unclear.
+  Qualitative evidence confidence is Low/Medium/High; potential transmission
+  channels cover inflation, growth, employment, credit, liquidity, production,
+  rates, and fiscal conditions. These are separate from severity. They are not
+  probabilities or demonstrated causal effects.
+- News comes from a filtered seven-day sample with original publisher, publication
+  date, and article URL. Cited IDs must match eligible articles. NewsAPI and OpenAI
+  outages surface as **Unassessed**, not as zero risk.
+- Prices and published macroeconomic observations are **context only**; the
+  application does not infer geopolitical causality from oil prices, yield spreads
+  or labor-market movements.
+
+**Papic-inspired Constraint Analysis (experimental)**
+
+- A separate policymaker-response screen for each identified event. It checks
+  **political, economic, financial, geopolitical, constitutional/legal, and time**
+  constraints. Time functions as an additional overlay.
+- Identifies an actor and proposed action only when a cited news article supports
+  the report. Each proposed constraint requires citations from the associated
+  event, with an explicit **Limits / Enables / Unclear** effect and
+  **Material but nonbinding / Uncertain** strength. Headlines alone cannot establish
+  that a legal restriction is actually binding.
+- Records available counterevidence, conditional IF/THEN interpretations, and
+  observable monitoring triggers. Natural disasters without an identifiable
+  policymaker decision can be marked **Not applicable**. Missing evidence is
+  **Unassessed**, not a fabricated legal, geopolitical or financial conclusion.
+- The screen is an independent educational adaptation *informed by*
+  Marko Papic's *Geopolitical Alpha*, not a reproduction of proprietary analysis,
+  an endorsement, or a validated predictive method.
+  Background: [CFA Institute interview](https://rpc.cfainstitute.org/blogs/enterprising-investor/2020/marko-papic-geopolitical-forecasting-in-volatile-times).
+- The current news-only source sample **cannot independently validate** the
+  legal force of constraints or the accuracy of policy assertions. Primary
+  government, regulatory, and institutional documentation should be reviewed
+  before client-facing claims.
+
+**Manual review and reporting**
+
+- The user can override a selected event or add an event with a written rationale;
+  this changes the report only and is labeled **manual override**. Existing
+  automated events are preserved. Automatically screened constraints are not
+  asserted as verified for a manually changed event.
+- **Short** and **Long** deterministic source-indexed Markdown reports include
+  each event and, where supported, its linked constraints. Long reports add
+  conditional outcomes, monitoring triggers, interpretation controls and neutral
+  financial-planning considerations. Optional AI narratives are labeled drafts,
+  and provider failures fall back to deterministic reporting.
+- No custom recession forecasts, macro shock probabilities, aggregate risk scores,
+  scenario weights, or portfolio instructions are calculated.
 
 ## Quick start
 
@@ -85,9 +138,11 @@ python -m pytest -q
 - `tests/test_energy_geopolitics.py` — offline verification of energy units, source identities, geopolitical schema, and graceful missing-data handling.
 - `tests/test_macro_monitor.py` — offline tests of source provenance, alignment, staleness, no proprietary probability calculations, and error isolation.
 - `data/news_intelligence.py` — fresh, filtered and attributed NewsAPI articles.
-- `llm/evidence_shock.py` — source-ID-backed severity assessment with no-data safeguards.
+- `llm/evidence_shock.py` — source-ID-backed multi-event shock assessment with no-data safeguards.
+- `llm/constraint_analysis.py` — separate source-constrained policy and geopolitical constraint screening.
 - `llm/monitor_report.py` — deterministic and optionally AI-assisted short/long reports.
-- `tests/test_news_intelligence.py` — offline article, classification, override, and report tests.
+- `tests/test_news_intelligence.py` — offline article, multi-event classification, override, and report tests.
+- `tests/test_constraint_analysis.py` — offline source, applicability, counterevidence, and no-fabricated-bindingness tests.
 - [Model and data audit](docs/MODEL_AUDIT.md) — findings from the original proprietary macro engine.
 - [Product roadmap](docs/ROADMAP.md) — prioritized future work.
 
