@@ -11,7 +11,6 @@ import streamlit as st
 from config.settings import APP_TITLE, settings
 from data.monitor_indicators import fetch_monitor_snapshots
 from data.geopolitical_loader import fetch_geopolitical_snapshots
-from data.geopolitical_loader import fetch_geopolitical_snapshots
 from ui.macro_monitor_view import render_monitor
 
 st.set_page_config(page_title=APP_TITLE, layout="wide")
@@ -31,7 +30,7 @@ if not settings.fred_api_key:
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
 def _load_monitor() -> list[dict]:
-    return fetch_monitor_snapshots() + fetch_geopolitical_snapshots()
+    return fetch_monitor_snapshots()
 
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
