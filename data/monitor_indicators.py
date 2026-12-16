@@ -27,10 +27,12 @@ class IndicatorSpec:
     max_age_days: int
     transformation: str = "level"
     notes: str = ""
+    publisher: str = "FRED"
+    source_url_override: str | None = None
 
     @property
     def source_url(self) -> str:
-        return f"https://fred.stlouisfed.org/series/{self.series_id}"
+        return self.source_url_override or f"https://fred.stlouisfed.org/series/{self.series_id}"
 
 
 # Values are published series, except the explicitly derived core-PCE YoY rate.
@@ -89,6 +91,30 @@ INDICATORS: tuple[IndicatorSpec, ...] = (
         "Financial conditions", "index", "weekly", 21,
         notes="Standardized weekly financial conditions: positive is tighter "
               "than the historical average; negative is looser.",
+    ),
+    IndicatorSpec(
+        "wti_oil", "WTI crude oil spot price", "DCOILWTICO",
+        "Energy", "USD/bbl", "daily", 15,
+        notes="EIA Cushing WTI crude spot benchmark in USD per barrel; "
+              "reported movements do not by themselves establish a geopolitical shock.",
+    ),
+    IndicatorSpec(
+        "brent_oil", "Brent crude oil spot price", "DCOILBRENTEU",
+        "Energy", "USD/bbl", "daily", 15,
+        notes="EIA Brent Europe crude spot benchmark, USD per barrel. "
+              "Brent and WTI can respond differently to regional and global supply factors.",
+    ),
+    IndicatorSpec(
+        "natural_gas", "Henry Hub natural gas spot price", "DHHNGSP",
+        "Energy", "USD/MMBtu", "daily", 15,
+        notes="EIA Henry Hub spot price in dollars per million British thermal units. "
+              "Seasonality, storage and weather can drive prices independently of geopolitical events.",
+    ),
+    IndicatorSpec(
+        "gasoline", "U.S. regular gasoline retail price", "GASREGW",
+        "Energy", "USD/gal", "weekly", 21,
+        notes="EIA national retail regular gasoline, dollars per gallon, including taxes. "
+              "Weekly data are not seasonally adjusted and are observed on Mondays.",
     ),
     IndicatorSpec(
         "hy_oas", "High-yield option-adjusted spread", "BAMLH0A0HYM2",
@@ -163,7 +189,7 @@ def make_snapshot(spec: IndicatorSpec, raw: pd.Series, as_of: date) -> dict:
         return {
             "key": spec.key, "label": spec.label, "group": spec.group,
             "series_id": spec.series_id, "source_url": spec.source_url,
-            "unit": spec.unit, "notes": spec.notes,
+            "unit": spec.unit, "notes": spec.notes, "publisher": spec.publisher,
             "value": None, "observation_date": None, "age_days": None,
             "status": "unavailable", "change_3m": None,
             "change_12m": None, "chart": [], "error": "No usable observations",
