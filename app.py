@@ -5,6 +5,7 @@ No proprietary recession or scenario probabilities are produced in this app.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from hmac import compare_digest
 
 import streamlit as st
 
@@ -65,6 +66,21 @@ keywords = tuple(
     token.strip() for token in keywords_input.split(",") if token.strip()
 )[:3]
 report_length = st.sidebar.radio("Report length", ["Short", "Long"], horizontal=True)
+# Archive permissions are separate from viewing the live public-data monitor.
+# Deny save and read unless the operator has explicitly configured a token.
+archive_authorized = False
+if settings.database_url and settings.report_history_access_token:
+    entered_archive_token = st.sidebar.text_input(
+        "Private report archive access token",
+        type="password", key="private_report_archive_token",
+        help="Required to save and open archived reports. Do not share this token."
+    )
+    archive_authorized = bool(
+        entered_archive_token and compare_digest(
+            entered_archive_token, settings.report_history_access_token
+        )
+    )
+
 use_ai_report = st.sidebar.checkbox(
     "AI-assisted narrative draft",
     value=bool(settings.openai_api_key),
@@ -301,7 +317,7 @@ if st.button("Generate report", type="primary"):
     st.session_state["monitor_report_mode"] = report_length
     # Persistence is best effort. A DB outage must never suppress the report.
     st.session_state["monitor_report_id"] = None
-    if settings.database_url:
+    if archive_authorized:
         try:
             store = PostgresResearchReportStore(settings.database_url)
             st.session_state["monitor_report_id"] = store.save_report(
@@ -318,8 +334,8 @@ if st.button("Generate report", type="primary"):
             )
     else:
         st.session_state["monitor_save_status"] = (
-            "Report not archived: DATABASE_URL is not configured. "
-            "The Markdown report is available for download."
+            "Report not archived: PostgreSQL and a valid private archive "
+            "access token must be configured. The report remains downloadable."
         )
 
 if st.session_state.get("monitor_report"):
@@ -344,10 +360,20 @@ st.subheader("Saved research report history")
 st.caption(
     "Optional PostgreSQL archive. Every generation creates a new immutable "
     "report and preserves its evidence snapshot, creation date, method and hashes. "
-    "This dashboard does not provide per-user access controls."
+    "The archive requires a separate access token and has no per-user accounts."
 )
 if not settings.database_url:
-    st.info("Configure DATABASE_URL to save and retrieve past research reports.")
+    st.info("Configure DATABASE_URL to enable private report archival.")
+elif not settings.report_history_access_token:
+    st.warning(
+        "Configure REPORT_HISTORY_ACCESS_TOKEN as a deployment secret to "
+        "enable saving or reading report history. No reports are saved without it."
+    )
+elif not archive_authorized:
+    st.info(
+        "Enter the private archive access token in the sidebar to enable "
+        "report saving and history. The monitor remains usable without it."
+    )
 else:
     if st.button("Load saved reports", key="load_report_history"):
         st.session_state["show_report_history"] = True
