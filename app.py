@@ -6,12 +6,11 @@ to produce probabilities or reports in the main application.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 import streamlit as st
 
 from config.settings import APP_TITLE, settings
 from data.monitor_indicators import fetch_monitor_snapshots
+from data.geopolitical_loader import fetch_geopolitical_snapshots
 from data.geopolitical_loader import fetch_geopolitical_snapshots
 from ui.macro_monitor_view import render_monitor
 
@@ -32,7 +31,7 @@ if not settings.fred_api_key:
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
 def _load_monitor() -> list[dict]:
-    return fetch_monitor_snapshots()
+    return fetch_monitor_snapshots() + fetch_geopolitical_snapshots()
 
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
@@ -62,6 +61,6 @@ st.divider()
 st.caption(
     "Research-only tools and legacy heuristic scenarios remain in the source "
     "repository for reproducibility, but are not displayed as live forecasts. "
-    "FRED observations may be revised; this monitor is informational and does "
+    "FRED and researcher datasets may be revised; this monitor is informational and does "
     "not provide investment or individualized financial planning advice."
 )
