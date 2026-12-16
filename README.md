@@ -131,7 +131,7 @@ The calculation contract is implemented in [`data/monitor_indicators.py`](data/m
 The main application uses published macro/energy indicators, a bounded seven-day
 NewsAPI sample, and optional OpenAI-assisted research screening. These are
 **source-linked interpretations**, not predictions, independent fact verification
-or a probability model.
+or an independent fact-checking service.
 
 **Event-level shock intelligence**
 
@@ -288,10 +288,10 @@ python -m pytest -q
 
 ### Planned methodological enhancements (not implemented)
 
-1. Validate series freshness thresholds and alert users to meaningful revisions/publication lags.
-2. Provide explicit 1/3/12-month economic changes, historical percentiles, and transparent material-change detection.
-3. Add source-grounded interpretation of conflicting indicators and compare source-defined external benchmarks.
-4. Build a planner-focused, evidence-linked change report; assess usefulness independently.
+1. Validate operational freshness tolerances against actual release calendars and flag material data revisions.
+2. Extend existing 3-/12-month comparisons with explicitly defined 1-month changes, historical percentiles and transparent material-change detection.
+3. Evaluate contradictory indicators and external benchmark interpretations with independently reviewed evidence.
+4. Develop longitudinal event identities and source-version tracking for comparing historical reports; validate usefulness before introducing any aggregate risk grade.
 
 ### Research limitations and disclaimer
 
