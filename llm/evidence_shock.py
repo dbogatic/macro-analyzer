@@ -15,11 +15,16 @@ from openai import OpenAI
 from config.settings import settings
 
 LEVELS = ("Unassessed", "None", "Moderate", "Severe")
+SHOCK_TYPES = (
+    "Energy supply", "Shipping/trade", "Military/security",
+    "Sanctions/policy", "Financial system", "Other",
+)
 
 
 def unassessed(reason: str) -> dict:
     return {
         "level": "Unassessed",
+        "shock_type": "Unknown",
         "reason": reason,
         "evidence_ids": [],
         "evidence": [],
@@ -46,6 +51,11 @@ def validate_assessment(
     level = raw.get("level")
     if level not in ("None", "Moderate", "Severe"):
         return unassessed("Classifier could not establish a valid severity level.")
+    shock_type = raw.get("shock_type")
+    if level == "None" and shock_type != "None identified":
+        return unassessed("No-shock assessment has an inconsistent disruption type.")
+    if level in ("Moderate", "Severe") and shock_type not in SHOCK_TYPES:
+        return unassessed("Classifier did not establish a supported disruption type.")
 
     referenced = raw.get("evidence_ids")
     if not isinstance(referenced, list) or not all(isinstance(x, str) for x in referenced):
@@ -78,6 +88,7 @@ def validate_assessment(
     at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     return {
         "level": level,
+        "shock_type": shock_type,
         "reason": explanation,
         "evidence_ids": valid,
         "evidence": [
@@ -104,7 +115,7 @@ DISRUPTION on the evidence currently available in the provided article set.
 - Severe: multiple independent outlets report an ongoing, material disruption
   to energy production/transport, trade routes, or financial systems, with
   specific reported consequences.
-- Do NOT automatically mark Severe solely because oil prices rise, a named
+- Choose ONE primary shock_type: Energy supply, Shipping/trade,\n  Military/security, Sanctions/policy, Financial system, or Other.\n  When level is None, shock_type must be None identified.\n- Do NOT automatically mark Severe solely because oil prices rise, a named
   country is at war, a chokepoint is discussed, or sensational language appears.
 - Do not infer cause of price changes from correlation.
 - Prefer Unassessed by returning a low-confidence or unsupported response rather
@@ -117,6 +128,7 @@ DISRUPTION on the evidence currently available in the provided article set.
 
 Return JSON object only with exactly:
 {"level":"None|Moderate|Severe",
+ "shock_type":"None identified|Energy supply|Shipping/trade|Military/security|Sanctions/policy|Financial system|Other",
  "reason":"concise event and effect; distinguish allegation/confirmation",
  "evidence_ids":["N1","N2"],
  "limitations":"specific uncertainty or gaps"}
