@@ -245,3 +245,18 @@ def test_database_unavailable_propagates_to_caller_without_affecting_report(stor
             mode="short", method="deterministic",
         )
     assert original_report == "# Generated report"
+
+
+def test_archive_access_fails_closed_without_all_three_inputs():
+    assert archive.archive_access_allowed(
+        "postgresql://test.example/db", "long_private_token", "long_private_token"
+    )
+    for db, secret, supplied in (
+        (None, "secret", "secret"),
+        ("", "secret", "secret"),
+        ("postgresql://test.example/db", None, "secret"),
+        ("postgresql://test.example/db", "", ""),
+        ("postgresql://test.example/db", "secret", ""),
+        ("postgresql://test.example/db", "secret", "incorrect"),
+    ):
+        assert not archive.archive_access_allowed(db, secret, supplied)
