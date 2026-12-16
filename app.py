@@ -18,6 +18,7 @@ from llm.evidence_shock import (
 )
 from llm.constraint_analysis import analyze_constraints, empty_constraint_analysis
 from llm.monitor_report import build_monitor_evidence, create_monitor_report
+from data.storage.research_reports import PostgresResearchReportStore
 from ui.macro_monitor_view import render_monitor
 
 st.set_page_config(page_title="Macro Analyzer", layout="wide")
@@ -298,6 +299,28 @@ if st.button("Generate report", type="primary"):
     st.session_state["monitor_report"] = report
     st.session_state["monitor_report_method"] = method
     st.session_state["monitor_report_mode"] = report_length
+    # Persistence is best effort. A DB outage must never suppress the report.
+    st.session_state["monitor_report_id"] = None
+    if settings.database_url:
+        try:
+            store = PostgresResearchReportStore(settings.database_url)
+            st.session_state["monitor_report_id"] = store.save_report(
+                report_markdown=report, evidence=evidence,
+                mode=report_length.lower(), method=method,
+            )
+            st.session_state["monitor_save_status"] = "Saved to PostgreSQL."
+        except Exception:
+            # Connection errors may contain credentials or hostnames. Do not show
+            # or log exception content to end users.
+            st.session_state["monitor_save_status"] = (
+                "Could not save the report to PostgreSQL. "
+                "The generated report remains available for download."
+            )
+    else:
+        st.session_state["monitor_save_status"] = (
+            "Report not archived: DATABASE_URL is not configured. "
+            "The Markdown report is available for download."
+        )
 
 if st.session_state.get("monitor_report"):
     st.caption(
@@ -305,6 +328,9 @@ if st.session_state.get("monitor_report"):
         " · " + st.session_state["monitor_report_mode"] +
         " · Generated at user request; refresh and regenerate if sources change."
     )
+    st.caption(st.session_state.get("monitor_save_status", ""))
+    if st.session_state.get("monitor_report_id"):
+        st.caption("Archived report ID: " + st.session_state["monitor_report_id"])
     st.markdown(st.session_state["monitor_report"])
     st.download_button(
         "Download Markdown report",
@@ -312,6 +338,71 @@ if st.session_state.get("monitor_report"):
         file_name="macro_risk_monitor_report.md",
         mime="text/markdown",
     )
+
+st.divider()
+st.subheader("Saved research report history")
+st.caption(
+    "Optional PostgreSQL archive. Every generation creates a new immutable "
+    "report and preserves its evidence snapshot, creation date, method and hashes. "
+    "This dashboard does not provide per-user access controls."
+)
+if not settings.database_url:
+    st.info("Configure DATABASE_URL to save and retrieve past research reports.")
+else:
+    if st.button("Load saved reports", key="load_report_history"):
+        st.session_state["show_report_history"] = True
+    if st.session_state.get("show_report_history"):
+        try:
+            history_store = PostgresResearchReportStore(settings.database_url)
+            saved_rows = history_store.list_reports(limit=50)
+            if not saved_rows:
+                st.info("No archived reports have been saved yet.")
+            else:
+                report_choices = {
+                    (
+                        row["created_at_utc"][:19].replace("T", " ") + " UTC"
+                        + " · " + row["report_mode"].title()
+                        + " · " + row["report_method"].replace("_", " ")
+                        + " · " + row["report_id"][:8]
+                    ): row["report_id"]
+                    for row in saved_rows
+                }
+                chosen = st.selectbox(
+                    "Archived reports (most recent first)",
+                    list(report_choices), key="selected_archived_report",
+                )
+                if st.button("Open archived report", key="open_archived_report"):
+                    selected_id = report_choices[chosen]
+                    record = history_store.get_report(selected_id)
+                    st.session_state["opened_archived_report"] = record
+                    if record is None:
+                        st.warning("The selected archived report was not found.")
+        except Exception:
+            st.warning(
+                "PostgreSQL report history is unavailable. "
+                "Generated reports remain downloadable."
+            )
+        archived = st.session_state.get("opened_archived_report")
+        if archived:
+            st.caption(
+                "Archived " + archived["created_at_utc"] + " · "
+                + archived["report_mode"].title() + " · "
+                + archived["report_method"].replace("_", " ")
+                + " · " + archived["report_id"]
+            )
+            st.markdown(archived["report_markdown"])
+            st.download_button(
+                "Download archived Markdown report",
+                archived["report_markdown"],
+                file_name="macro_report_" + archived["report_id"][:8] + ".md",
+                mime="text/markdown", key="download_archived_report",
+            )
+            with st.expander("Archived evidence and provenance"):
+                st.caption(
+                    "Methodology: " + archived["methodology_version"]
+                    + " · Evidence SHA-256: " + archived["evidence_sha256"]
+                )
+                st.json(archived["evidence_json"])
 
 st.divider()
 st.caption(
