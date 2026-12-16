@@ -99,6 +99,51 @@ or a revived proprietary recession/scenario engine.
 - No custom recession forecasts, macro shock probabilities, aggregate risk scores,
   scenario weights, or portfolio instructions are calculated.
 
+## Optional PostgreSQL research report archive
+
+The monitor works without PostgreSQL. When configured and privately unlocked,
+**Generate report** also appends the rendered Markdown and its **structured
+evidence snapshot** to the separate `research_reports` table. A new UUID,
+UTC creation/preparation timestamps, Short/Long mode, deterministic/AI draft
+generation method, methodology/schema versions and SHA-256 integrity hashes
+accompany each record. The archive does **not** modify or delete existing
+forecast-history tables.
+
+**Report history:** after unlocking, use **Load saved reports** and
+**Open archived report** to retrieve the most recent 50 reports (metadata
+first), view the exact saved Markdown and evidence JSON, and download the
+archived Markdown. Reports are append-only; rerunning an assessment creates
+a new historical record. No report is overwritten.
+
+**Security:** the application may be hosted publicly, so saving and reading
+the shared report archive both require a separately configured
+`REPORT_HISTORY_ACCESS_TOKEN` entered into the sidebar. This is a single
+shared-archive password, **not** per-user authentication or authorization.
+Do not place client-confidential data in the archive or publish a report
+history to untrusted users. Set both the token and DATABASE_URL as secure
+environment/deployment secrets, never in Git. Use an appropriately secured,
+least-privilege PostgreSQL database, restrict database network access and
+provision backups separately. A database unavailable during generation does
+not block reading/downloading the report in the current session.
+
+**Setup:** create the database and configure both settings. On first authorized
+access the app initializes only `research_reports`, its index, and a database
+trigger preventing UPDATE/DELETE of archived reports. The database role needs
+the associated table-creation permissions (and SELECT/INSERT for normal
+operation). There is **no automatic migration of legacy forecast data**.
+`DATABASE_URL` can use `postgresql://...` or `postgres://...`.
+A local `.env` or appropriate deployment environment can include:
+
+```dotenv
+DATABASE_URL=postgresql://db_user:db_password@db_host:5432/database_name
+REPORT_HISTORY_ACCESS_TOKEN=replace_with_long_random_secret
+```
+
+These values are examples only. Without either setting, archive operations
+are disabled and report downloads still work. The archive has offline
+unit tests but live database initialization/connectivity must be tested
+against the intended deployment before production use.
+
 ## Quick start
 
 Prerequisites: Python 3.11 or newer and a FRED API key. Optional NEWSAPI_KEY and OPENAI_API_KEY enable recent-news classification and AI-assisted narrative drafting.
@@ -141,6 +186,8 @@ python -m pytest -q
 - `llm/evidence_shock.py` — source-ID-backed multi-event shock assessment with no-data safeguards.
 - `llm/constraint_analysis.py` — separate source-constrained policy and geopolitical constraint screening.
 - `llm/monitor_report.py` — deterministic and optionally AI-assisted short/long reports.
+- `data/storage/research_reports.py` — optional PostgreSQL immutable research-report archive, evidence snapshots, integrity hashes and read-only history.
+- `tests/test_research_report_store.py` — offline mocked PostgreSQL archive and integrity checks.
 - `tests/test_news_intelligence.py` — offline article, multi-event classification, override, and report tests.
 - `tests/test_constraint_analysis.py` — offline source, applicability, counterevidence, and no-fabricated-bindingness tests.
 - [Model and data audit](docs/MODEL_AUDIT.md) — findings from the original proprietary macro engine.
