@@ -71,8 +71,17 @@ class FakeConnection:
                     str(params[0]) in self.db.records
                 ) else []
             else:
-                self._rows = list(self.db.records.values())
-                self._rows.reverse()
+                # Mimic SELECT's projection: listing metadata must not fetch
+                # full markdown or evidence JSON.
+                public_fields = (
+                    "report_id", "created_at_utc", "prepared_at_utc",
+                    "report_mode", "report_method", "methodology_version",
+                    "schema_version", "report_sha256", "evidence_sha256",
+                )
+                self._rows = [
+                    {k: record[k] for k in public_fields}
+                    for record in reversed(list(self.db.records.values()))
+                ]
         return self
 
     def fetchall(self):
