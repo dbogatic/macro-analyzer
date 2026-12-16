@@ -4,6 +4,26 @@ Macro Analyzer is a Streamlit-based macro decision engine that converts macro da
 
 ---
 
+## Development direction (December 2026)
+
+**Current status: experimental decision-support application, not a validated
+forecasting system.** Development is shifting toward a **Macro Risk Monitor**
+that reports observed economic changes, data freshness, historical context,
+conflicting signals, and neutral financial-planning implications.
+
+- [Model and data audit](docs/MODEL_AUDIT.md) — source and transformation
+  inventory, heuristic assumptions, material risks, and known defects.
+- [Prioritized roadmap](docs/ROADMAP.md) — milestone acceptance criteria.
+- Scenario percentages and associated confidence labels are **heuristic,
+  not statistically calibrated forecast probabilities**.
+- The retrospective recession study is retained as experimental research;
+  it does not demonstrate reliable recession prediction.
+- The next implementation priority is preserving economic observation
+  dates/metadata and correcting unemployment momentum and weekly claims
+  transformations before a new dashboard is built.
+
+---
+
 ## Disclaimer
 
 **This tool is for internal decision support and structured analysis only. It does not constitute investment advice, financial planning recommendations, or any form of client-directed guidance.**
