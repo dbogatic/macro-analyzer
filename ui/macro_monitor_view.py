@@ -10,6 +10,8 @@ def _format_number(value: float | None, unit: str) -> str:
         return "n/a"
     if unit == "claims":
         return f"{value:,.0f}"
+    if unit.startswith("USD/"):
+        return f"${value:,.2f} {unit[4:]}"
     if unit == "%":
         return f"{value:.2f}%"
     if unit == "pp":
@@ -20,16 +22,21 @@ def _format_number(value: float | None, unit: str) -> str:
 def _format_change(value: float | None, unit: str) -> str:
     if value is None:
         return "n/a"
-    suffix = " pp" if unit in {"%", "pp"} else (" claims" if unit == "claims" else " index points")
-    return f"{value:+,.2f}{suffix}" if unit != "claims" else f"{value:+,.0f}{suffix}"
+    if unit == "claims":
+        return f"{value:+,.0f} claims"
+    if unit.startswith("USD/"):
+        return f"${value:+,.2f} {unit[4:]}"
+    if unit in {"%", "pp"}:
+        return f"{value:+,.2f} pp"
+    return f"{value:+,.2f} index points"
 
 
 def render_monitor(items: list[dict]) -> None:
-    st.subheader("Published indicators and observed changes")
+    st.subheader("Published macroeconomic indicators and observed changes")
     st.caption(
-        "Series retrieved from FRED; derived changes are simple arithmetic, "
+        "Indicators retrieved from FRED and, where labeled, original researchers; changes are simple arithmetic, "
         "not recession forecasts, investment signals, or proprietary probability scores. "
-        "FRED series can be revised and dates can differ across releases."
+        "Source series can be revised and dates can differ across releases."
     )
 
     if not items:
@@ -54,7 +61,8 @@ def render_monitor(items: list[dict]) -> None:
     for item in items:
         rows.append({
             "Indicator": item["label"],
-            "FRED series": item["series_id"],
+            "Series": item["series_id"],
+            "Publisher": item.get("publisher", "FRED"),
             "Latest observation": item["observation_date"] or "n/a",
             "Latest value": _format_number(item["value"], item["unit"]),
             "3-month change": _format_change(item["change_3m"], item["unit"]),
@@ -65,7 +73,7 @@ def render_monitor(items: list[dict]) -> None:
 
     st.caption(
         "Changes are differences in series units: percentage-point changes for "
-        "rates/spreads and index-point changes for NFCI. Initial claims use 13- "
+        "rates/spreads, index-point changes for NFCI/GPR, and price-unit changes for energy. Initial claims use 13- "
         "and 52-week comparison windows. Unavailable comparisons display n/a."
     )
 
@@ -78,6 +86,7 @@ def render_monitor(items: list[dict]) -> None:
                     continue
                 with st.container(border=True):
                     st.markdown(f"**{item['label']}** — `{item['series_id']}`")
+                    st.caption(f"Publisher: {item.get('publisher', 'FRED')}")
                     x, y = st.columns([2, 1])
                     with x:
                         st.metric(
@@ -89,7 +98,7 @@ def render_monitor(items: list[dict]) -> None:
                             f"· status: {item['status']}"
                         )
                     with y:
-                        st.markdown(f"[View original FRED series]({item['source_url']})")
+                        st.markdown(f"[View original source]({item['source_url']})")
                         st.caption(f"3-month change: {_format_change(item['change_3m'], item['unit'])}")
                         st.caption(f"12-month change: {_format_change(item['change_12m'], item['unit'])}")
 
