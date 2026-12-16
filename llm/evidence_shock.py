@@ -204,7 +204,7 @@ JSON only:
 
 
 def classify_shock_evidence(headlines: list[dict], indicators: list[dict],
-                            *, client=None) -> dict:
+                            *, client=None, now: datetime | None = None) -> dict:
     if not headlines:
         return unassessed("No eligible recent news retrieved.")
     if client is None and not settings.openai_api_key:
@@ -230,6 +230,6 @@ def classify_shock_evidence(headlines: list[dict], indicators: list[dict],
             response_format={"type": "json_object"}, temperature=0,
         )
         raw = json.loads(result.choices[0].message.content or "{}")
-        return validate_assessment(raw, headlines)
+        return validate_assessment(raw, headlines, now=now)
     except Exception as exc:
         return unassessed(f"Classifier unavailable ({type(exc).__name__}).")
