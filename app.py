@@ -5,7 +5,6 @@ No proprietary recession or scenario probabilities are produced in this app.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from hmac import compare_digest
 
 import streamlit as st
 
@@ -19,7 +18,9 @@ from llm.evidence_shock import (
 )
 from llm.constraint_analysis import analyze_constraints, empty_constraint_analysis
 from llm.monitor_report import build_monitor_evidence, create_monitor_report
-from data.storage.research_reports import PostgresResearchReportStore
+from data.storage.research_reports import (
+    PostgresResearchReportStore, archive_access_allowed,
+)
 from ui.macro_monitor_view import render_monitor
 
 st.set_page_config(page_title="Macro Analyzer", layout="wide")
@@ -75,10 +76,9 @@ if settings.database_url and settings.report_history_access_token:
         type="password", key="private_report_archive_token",
         help="Required to save and open archived reports. Do not share this token."
     )
-    archive_authorized = bool(
-        entered_archive_token and compare_digest(
-            entered_archive_token, settings.report_history_access_token
-        )
+    archive_authorized = archive_access_allowed(
+        settings.database_url, settings.report_history_access_token,
+        entered_archive_token,
     )
 
 use_ai_report = st.sidebar.checkbox(
