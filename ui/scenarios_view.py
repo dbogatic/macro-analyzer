@@ -16,6 +16,12 @@ def render_scenarios(scenarios: list[dict]) -> None:
         })
     df = pd.DataFrame(rows)
     st.subheader("Scenarios")
+    st.warning(
+        "Illustrative scenario weights only. These percentages and confidence "
+        "labels come from heuristic scoring rules, not statistically calibrated "
+        "forecast probabilities. Do not interpret them as predictions or use "
+        "them independently for financial decisions."
+    )
     st.dataframe(df, use_container_width=True)
     chart_df = pd.DataFrame({
         "Scenario": [s["name"] for s in scenarios],
