@@ -18,6 +18,7 @@ class Settings:
     newsapi_key: str | None = os.getenv("NEWSAPI_KEY")
     db_path: str = str(DB_PATH)
     database_url: str | None = os.getenv("DATABASE_URL")
+    report_history_access_token: str | None = os.getenv("REPORT_HISTORY_ACCESS_TOKEN")
     forecast_db_path: str = os.getenv(
         "MACRO_FORECAST_DB_PATH", str(ROOT_DIR / "macro_forecasts.db")
     )
