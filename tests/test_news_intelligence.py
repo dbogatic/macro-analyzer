@@ -146,7 +146,9 @@ def test_report_short_long_and_source_links_offline():
     long, method2 = create_monitor_report(evidence, mode="long", use_ai=False)
     assert method == method2 == "deterministic"
     assert "Moderate" in short and "D1" in short and "N1" in short
-    assert "Energy supply" in short
+    assert "**Disruption type:** Energy supply" in short
+    assert "**Severity:** Moderate" in short
+    assert evidence["assessment"]["shock_type"] == "Energy supply"
     assert "https://fred.stlouisfed.org/series/DCOILWTICO" in short
     assert "https://example.org/news" in short
     assert "Planning considerations" not in short
@@ -168,6 +170,18 @@ def test_user_manual_override_is_explicitly_attributed_in_report():
     assert "Severe" in report
     assert "manual override" in report
     assert "User-assessed" in report
+    assert "**Disruption type:** Shipping/trade" in report
+
+
+def test_unassessed_keeps_type_unknown_in_short_and_long_reports():
+    news = _headlines()
+    assessment = unassessed("No current evidence available.")
+    evidence = build_monitor_evidence(_indicators(), news, assessment, now=NOW)
+    assert evidence["assessment"]["shock_type"] == "Unknown"
+    for mode in ("short", "long"):
+        report = deterministic_report(evidence, mode=mode)
+        assert "**Severity:** Unassessed" in report
+        assert "**Disruption type:** Unknown" in report
 
 
 def test_ai_draft_fallback_does_not_invent_sourced_report():
