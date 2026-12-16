@@ -81,7 +81,7 @@ def test_missing_series_or_provider_failure_is_isolated():
     def fake_fetcher(series_id, start, end):
         if series_id == INDICATORS[0].series_id:
             raise ValueError("SECRET-API-KEY-DO-NOT-EXPOSE")
-        return pd.Series([1.2], index=pd.to_datetime(["2026-12-01"]))
+        return pd.Series([100.0, 110.0], index=pd.to_datetime(["2025-12-01", "2026-12-01"]))
 
     rows = fetch_monitor_snapshots(date(2026, 12, 16), fetcher=fake_fetcher)
     assert len(rows) == len(INDICATORS)
