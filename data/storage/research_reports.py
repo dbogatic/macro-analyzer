@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from hashlib import sha256
+from hmac import compare_digest
 import json
 import math
 from uuid import UUID, uuid4
@@ -15,6 +16,20 @@ from uuid import UUID, uuid4
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+
+
+def archive_access_allowed(
+    database_url: str | None,
+    configured_token: str | None,
+    submitted_token: str | None,
+) -> bool:
+    """Fail closed unless database and nonempty shared archive secret match."""
+    return bool(
+        database_url
+        and configured_token
+        and submitted_token
+        and compare_digest(submitted_token, configured_token)
+    )
 
 
 SCHEMA_VERSION = 1
