@@ -12,7 +12,11 @@ from config.settings import settings
 from data.geopolitical_loader import fetch_geopolitical_snapshots
 from data.monitor_indicators import fetch_monitor_snapshots
 from data.news_intelligence import fetch_recent_news
-from llm.evidence_shock import SHOCK_TYPES, classify_shock_evidence, unassessed
+from llm.evidence_shock import (
+    SHOCK_TYPES, SEVERITIES, EVENT_STATUSES, TRANSMISSION_CHANNELS,
+    apply_manual_override, classify_shock_evidence, unassessed,
+)
+from llm.constraint_analysis import analyze_constraints, empty_constraint_analysis
 from llm.monitor_report import build_monitor_evidence, create_monitor_report
 from ui.macro_monitor_view import render_monitor
 
@@ -46,6 +50,11 @@ def _classify(headlines: list[dict], indicators: list[dict]) -> dict:
     return classify_shock_evidence(headlines, indicators)
 
 
+@st.cache_data(ttl=30 * 60, show_spinner=False)
+def _constraints(events: list[dict], headlines: list[dict]) -> dict:
+    return analyze_constraints(events, headlines)
+
+
 st.sidebar.header("News and reports")
 keywords_input = st.sidebar.text_input(
     "Additional news keywords",
@@ -72,6 +81,7 @@ if refresh_data:
     _load_monitor.clear()
     _load_geopolitical.clear()
     _classify.clear()
+    _constraints.clear()
 
 if not settings.fred_api_key:
     st.error(
@@ -94,6 +104,7 @@ news_refresh = st.button("Refresh news and reassess shock", disabled=not bool(se
 if news_refresh:
     _load_news.clear()
     _classify.clear()
+    _constraints.clear()
 
 news_error = None
 headlines: list[dict] = []
@@ -119,75 +130,166 @@ with st.expander(f"Recent source-linked headlines ({len(headlines)})", expanded=
         st.markdown(f"[Read original article]({h['url']})")
 
 st.divider()
-st.subheader("Reported disruption: type and severity")
+st.subheader("Macro Shock Intelligence")
 st.caption(
-    "Automatic classification is the default. Severe requires news evidence from "
-    "at least two distinct publishers; this corroboration check does not guarantee "
-    "factual correctness. Market prices are context, not proof of disruptions."
+    "Each reported event has an independent type, severity, status, possible "
+    "transmission channels and qualitative evidence confidence. Severity is NOT "
+    "a recession probability or a single aggregate macro risk score. Two "
+    "different publishers for Severe is a guardrail, not proof of factual accuracy."
 )
 if headlines and settings.openai_api_key:
-    with st.spinner("Assessing reported disruption evidence..."):
+    with st.spinner("Assessing source-linked macro shock reports..."):
         auto_assessment = _classify(headlines, snapshots)
 else:
-    reason = (
-        "No qualifying recent news articles."
-        if not headlines else "OPENAI_API_KEY is not configured."
+    auto_assessment = unassessed(
+        "No qualifying articles." if not headlines
+        else "OPENAI_API_KEY is not configured."
     )
-    auto_assessment = unassessed(reason)
 
-st.write(f"**Automatic severity: {auto_assessment['level']}**")
-st.write(f"**Primary disruption type: {auto_assessment.get('shock_type', 'Unknown')}**")
+st.write(f"**Automatic assessment status: {auto_assessment['status']}**")
 st.write(auto_assessment["reason"])
 st.caption(auto_assessment["limitations"])
-for h in auto_assessment.get("evidence", []):
-    st.caption(f"Evidence {h['id']}: {h['source']} · {h['published']} · {h['title']}")
-    st.markdown(f"[Open evidence {h['id']}]({h['url']})")
+events = auto_assessment.get("events", [])
+if events and headlines and settings.openai_api_key:
+    with st.spinner("Screening source-linked policymaker constraints..."):
+        constraint_screen = _constraints(events, headlines)
+else:
+    constraint_screen = empty_constraint_analysis(
+        events, "No automatic source-linked event screening available."
+    )
 
+st.divider()
+st.subheader("Manual event review")
 mode = st.radio(
-    "Assessment used for the report",
-    ["Automatic", "Manual override"],
-    horizontal=True,
-    help="Manual changes are labeled user judgments and never adjust "
-         "economic probabilities or portfolio weights.",
+    "Assessment included in the research report",
+    ["Automatic", "Manual override"], horizontal=True,
+    help="An override changes only the selected event and is explicitly "
+         "labeled a user judgment, never independently verified.",
 )
 effective_assessment = dict(auto_assessment)
 if mode == "Manual override":
-    manual_level = st.selectbox(
-        "Your severity assessment", ["Unassessed", "None", "Moderate", "Severe"]
+    options = ["Add a new event"] + [
+        f"{e['id']}: {e['title']}" for e in events
+    ]
+    selected = st.selectbox("Event to add or revise", options)
+    event_id = None if selected == "Add a new event" else selected.split(":")[0]
+    previous = next((e for e in events if e["id"] == event_id), {})
+    manual_title = st.text_input(
+        "Event title", value=previous.get("title", "")
     )
-    if manual_level == "None":
-        manual_type = "None identified"
-    elif manual_level == "Unassessed":
-        manual_type = "Unknown"
-    else:
-        manual_type = st.selectbox("Primary disruption type", SHOCK_TYPES)
-    manual_reason = st.text_input(
-        "Override rationale", placeholder="Explain the evidence supporting your judgment"
+    manual_types = st.multiselect(
+        "Shock category (up to three)",
+        SHOCK_TYPES, default=previous.get("shock_types", []),
+        max_selections=3,
     )
-    if manual_reason.strip():
-        effective_assessment = {
-            **auto_assessment,
-            "level": manual_level,
-            "shock_type": manual_type,
-            "reason": manual_reason.strip()[:700],
-            "method": "manual_override",
-            "limitations": "User-selected assessment; not an independently validated "
-                           "event determination. " + auto_assessment["limitations"],
-        }
-        st.info("Manual override applied to reporting only.")
+    manual_severity = st.selectbox(
+        "Event severity", SEVERITIES,
+        index=SEVERITIES.index(previous.get("severity", "Moderate")),
+    )
+    manual_status = st.selectbox(
+        "Event status", EVENT_STATUSES,
+        index=EVENT_STATUSES.index(previous.get("status", "Unclear")),
+    )
+    manual_channels = st.multiselect(
+        "Potential economic transmission channels (up to five)",
+        TRANSMISSION_CHANNELS,
+        default=previous.get("channels", []), max_selections=5,
+    )
+    manual_reason = st.text_area(
+        "Written override rationale",
+        help="Describe the basis and the uncertainty. This remains user judgment."
+    )
+    if manual_reason.strip() and manual_title.strip() and manual_types:
+        try:
+            effective_assessment = apply_manual_override(
+                auto_assessment, event_id=event_id, title=manual_title,
+                shock_types=manual_types, severity=manual_severity,
+                status=manual_status, channels=manual_channels,
+                rationale=manual_reason,
+            )
+            st.info("Manual event judgment is applied to this report only.")
+        except ValueError as exc:
+            st.warning(str(exc))
     else:
-        st.warning("Enter an override rationale; otherwise the automatic assessment remains in use.")
+        st.warning(
+            "Enter a title, at least one category and a written rationale "
+            "to apply a manual event judgment."
+        )
+
+st.divider()
+st.subheader("Constraint Analysis — Geopolitical Alpha-inspired")
+st.caption(
+    "Separate policy-response screen. Political, economic, financial, "
+    "geopolitical, constitutional/legal, and time constraints are based on "
+    "attributed sources, not verified legal holdings. An unrelated natural "
+    "disaster may have no applicable policymaker decision."
+)
+screens_by_event = {
+    item["event_id"]: item for item in constraint_screen.get("items", [])
+}
+if not effective_assessment.get("events"):
+    st.info("No individually classified events to display. Unassessed is not no risk.")
+for event in effective_assessment.get("events", []):
+    with st.expander(
+        f"{event['id']} — {event['title']} | {event['severity']} | "
+        f"{', '.join(event['shock_types'])}",
+        expanded=True,
+    ):
+        st.write(
+            f"**Status:** {event['status']} · "
+            f"**Evidence confidence:** {event['confidence']} · "
+            f"**Method:** {event['method'].replace('_', ' ')}"
+        )
+        st.write(event["reason"])
+        st.caption(
+            "Potential (not confirmed) economic channels: " +
+            (", ".join(event["channels"]) or "Unassessed")
+        )
+        st.caption(event["limitations"])
+        for source in event.get("evidence", []):
+            st.markdown(
+                f"[{source['id']} · {source['source']} · {source['published']}]"
+                f"({source['url']})"
+            )
+        screen = screens_by_event.get(event["id"])
+        if event.get("method") == "manual_override":
+            st.info("Constraints are unassessed for user-overridden events.")
+        elif not screen or screen.get("status") == "Unassessed":
+            st.caption(
+                "Constraints: Unassessed — " +
+                (screen or {}).get("reason", "No source-linked screening was possible.")
+            )
+        elif screen["status"] == "Not applicable":
+            st.caption("Constraint analysis not applicable to a documented policy action.")
+        else:
+            st.write(
+                f"**Reported actor:** {screen['actor']} · "
+                f"**Proposed action:** {screen['proposed_action']}"
+            )
+            for constraint in screen["constraints"]:
+                st.write(
+                    f"- {constraint['category']} — {constraint['effect']} "
+                    f"({constraint['strength']}): {constraint['statement']} "
+                    f"[{', '.join(constraint['evidence_ids'])}]"
+                )
+            for outcome in screen["conditional_outcomes"]:
+                st.caption("Conditional path (not forecast): " + outcome)
+            for trigger in screen["monitoring_triggers"]:
+                st.caption("Monitor: " + trigger)
+            st.caption(
+                "Reported sources only; no conclusion of legal bindingness."
+            )
 
 st.divider()
 st.subheader("Source-linked research report")
 st.caption(
-    "Short and long reports use observed source dates, reported headlines, and "
-    "the effective shock assessment. Reports cannot supply independent verification."
+    "Short and long reports distinguish event evidence, constraint interpretations, "
+    "source dates and manual judgments. Reports cannot independently verify claims."
 )
 if st.button("Generate report", type="primary"):
     evidence = build_monitor_evidence(
         snapshots, headlines, effective_assessment,
-        now=datetime.now(timezone.utc),
+        now=datetime.now(timezone.utc), constraint_analysis=constraint_screen,
     )
     with st.spinner("Preparing source-indexed report..."):
         report, method = create_monitor_report(
@@ -214,7 +316,7 @@ if st.session_state.get("monitor_report"):
 st.divider()
 st.caption(
     "Information and education only. News reports may be mistaken or incomplete, "
-    "external economic data may be revised, and automatic classifications "
-    "require human review. The retired proprietary forecasting and weighting "
+    "external economic data may be revised, and all event/constraint screening "
+    "requires human review. The retired proprietary forecasting and weighting "
     "modules remain preserved in the repository for historical research."
 )
