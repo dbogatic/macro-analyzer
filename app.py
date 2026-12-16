@@ -14,7 +14,7 @@ from data.geopolitical_loader import fetch_geopolitical_snapshots
 from ui.macro_monitor_view import render_monitor
 
 st.set_page_config(page_title=APP_TITLE, layout="wide")
-st.title("Macro Analyzer — FRED Macro Risk Monitor")
+st.title("Macro Analyzer — Macro Risk Monitor")
 st.caption(
     "Published economic, energy and geopolitical indicators with observation dates, "
     "source links, and historical changes. No proprietary recession or scenario probabilities."
@@ -43,7 +43,7 @@ left, right = st.columns([3, 1])
 with left:
     st.markdown("### Current economic conditions")
 with right:
-    refresh = st.button("Refresh FRED data", use_container_width=True)
+    refresh = st.button("Refresh source data", use_container_width=True)
 if refresh:
     _load_monitor.clear()
     _load_geopolitical.clear()
