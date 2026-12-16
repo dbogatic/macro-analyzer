@@ -79,8 +79,8 @@ def _parse_monthly_dates(frame: pd.DataFrame) -> pd.Series:
 
     raw = frame[date_col].astype("string").str.strip()
     # CSV sometimes stores 202601 or 2026m01 rather than ISO formatted dates.
-    text = raw.str.replace(r"^(\\d{4})[mM](\\d{1,2})$", r"\\1-\\2", regex=True)
-    text = text.str.replace(r"^(\\d{4})(\\d{2})$", r"\\1-\\2", regex=True)
+    text = raw.str.replace(r"^(\d{4})[mM](\d{1,2})$", r"\1-\2", regex=True)
+    text = text.str.replace(r"^(\d{4})(\d{2})$", r"\1-\2", regex=True)
     return pd.to_datetime(text, errors="coerce", format="mixed")
 
 
