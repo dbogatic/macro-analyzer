@@ -36,7 +36,17 @@ class IndicatorSpec:
 # Values are published series, except the explicitly derived core-PCE YoY rate.
 # USREC and smoothed probabilities are deliberately NOT included: retrospective
 # recession-state labels are not a forward-looking recession forecast.
+# RECRISKUSP50 is an independently published NOWCAST distributed by FRED;
+# it is displayed as published, never treated as our proprietary prediction.
 INDICATORS: tuple[IndicatorSpec, ...] = (
+    IndicatorSpec(
+        "recession_nowcast", "Published recession probability (nowcast)",
+        "RECRISKUSP50", "Recession nowcast", "%", "monthly", 65,
+        notes="Furno and Giannone / RecessionRisk.com median estimate, distributed "
+              "by FRED. Probability the US is currently in recession, NOT "
+              "a forecast of a new recession within the next 6–12 months. "
+              "Source is external researchers, not a Federal Reserve model.",
+    ),
     IndicatorSpec(
         "industrial_production", "Industrial production growth (YoY)",
         "INDPRO", "Growth / activity", "%", "monthly", 65,
