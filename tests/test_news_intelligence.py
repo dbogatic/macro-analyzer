@@ -83,7 +83,7 @@ def test_no_news_cannot_be_automatically_classified_none():
 def test_severe_requires_two_distinct_news_publishers():
     news = _headlines()
     raw = {
-        "level": "Severe", "reason": "Reported material transport disruption.",
+        "level": "Severe", "shock_type": "Shipping/trade", "reason": "Reported material transport disruption.",
         "evidence_ids": ["N1"], "limitations": "Unconfirmed reports.",
     }
     result = validate_assessment(raw, news, now=NOW)
@@ -98,7 +98,7 @@ def test_severe_requires_two_distinct_news_publishers():
 def test_unknown_and_invented_article_ids_are_rejected():
     news = _headlines()
     assessment = {
-        "level": "Moderate", "reason": "Risks appear elevated",
+        "level": "Moderate", "shock_type": "Military/security", "reason": "Risks appear elevated",
         "evidence_ids": ["N999"], "limitations": "Limited corroboration.",
     }
     assert validate_assessment(assessment, news)["level"] == "Unassessed"
@@ -106,7 +106,7 @@ def test_unknown_and_invented_article_ids_are_rejected():
 
 def test_none_is_evidence_limited_not_no_risk():
     assessment = {
-        "level": "None", "reason": "No disruption identified in this news set.",
+        "level": "None", "shock_type": "None identified", "reason": "No disruption identified in this news set.",
         "evidence_ids": [], "limitations": "",
     }
     result = validate_assessment(assessment, _headlines(), now=NOW)
@@ -124,7 +124,7 @@ def test_classifier_uses_market_as_context_and_validates_json():
             assert kwargs["response_format"] == {"type": "json_object"}
             return SimpleNamespace(choices=[
                 SimpleNamespace(message=SimpleNamespace(content=(
-                    '{"level":"Moderate","reason":"Reported escalation",'
+                    '{"level":"Moderate","shock_type":"Military/security","reason":"Reported escalation",'
                     '"evidence_ids":["N1"],"limitations":"No confirmed supply loss"}'
                 )))
             ])
@@ -132,12 +132,13 @@ def test_classifier_uses_market_as_context_and_validates_json():
     assert result["level"] == "Moderate"
     assert result["evidence_ids"] == ["N1"]
     assert result["method"] == "automated_news_classification"
+    assert result["shock_type"] == "Military/security"
 
 
 def test_report_short_long_and_source_links_offline():
     news = _headlines()
     level = validate_assessment({
-        "level": "Moderate", "reason": "Reported threat; operations not confirmed.",
+        "level": "Moderate", "shock_type": "Energy supply", "reason": "Reported threat; operations not confirmed.",
         "evidence_ids": ["N1"], "limitations": "One account.",
     }, news, now=NOW)
     evidence = build_monitor_evidence(_indicators(), news, level, now=NOW)
@@ -145,6 +146,7 @@ def test_report_short_long_and_source_links_offline():
     long, method2 = create_monitor_report(evidence, mode="long", use_ai=False)
     assert method == method2 == "deterministic"
     assert "Moderate" in short and "D1" in short and "N1" in short
+    assert "Energy supply" in short
     assert "https://fred.stlouisfed.org/series/DCOILWTICO" in short
     assert "https://example.org/news" in short
     assert "Planning considerations" not in short
@@ -156,7 +158,7 @@ def test_user_manual_override_is_explicitly_attributed_in_report():
     news = _headlines()
     auto = unassessed("No model credentials.")
     override = {
-        **auto, "level": "Severe",
+        **auto, "level": "Severe", "shock_type": "Shipping/trade",
         "method": "manual_override",
         "reason": "User-assessed disruption",
     }
