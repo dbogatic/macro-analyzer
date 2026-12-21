@@ -12,6 +12,7 @@ import re
 
 from openai import OpenAI
 from config.settings import settings
+from data.news_intelligence import physical_incident
 
 SHOCK_TYPES = (
     "Energy supply", "Financial system", "Geopolitical/security",
@@ -101,9 +102,55 @@ def us_transmission(event: dict) -> str:
     return " ".join(checks[:2]) or "No U.S. transmission channel identified."
 
 
+_PERSONNEL = re.compile(
+    r"\b(?:appoint(?:ed|s|ment)?|names|nominates|new (?:oil |energy |finance )?minister|resigns?|reshuffle)\b", re.I
+)
+_POLICY_CHANGE = re.compile(
+    r"\b(?:imposes?|announces?|enacts?|lifts?|proposes?|tightens?|approves?)\b.{0,45}"
+    r"\b(?:export controls?|sanctions?|embargo|ban|tariffs?|restrictions?|production cuts?)\b", re.I
+)
+_WATCH_CHECKS = {
+    "Shipping": (
+        "A sustained diversion could raise freight and fuel costs for U.S. importers.",
+        "Check operator or port notices and independent vessel transit or diversion data.",
+        "A correction would undermine the incident claim. Normal transit volumes weaken the disruption case.",
+    ),
+    "Energy supply": (
+        "Lower throughput could restrict supplies and raise input costs.",
+        "Check operator notices against independent throughput and inventory data.",
+        "A correction or restored throughput without delivery restrictions weakens the supply case.",
+    ),
+    "Production": (
+        "A sustained loss of output could delay deliveries to U.S. manufacturers.",
+        "Check plant notices, supplier lead times and reported shipment volumes.",
+        "Uninterrupted shipments or substitution from other plants weaken the delivery risk.",
+    ),
+}
+
+
+def with_watchlist(assessment: dict, headlines: list[dict], *, now=None) -> dict:
+    """Surface unclassified claims even if the model omitted them or is offline."""
+    used = {i for event in assessment["events"] for i in event["evidence_ids"]}
+    watch = []
+    for ref, article in recent_news_index(headlines, now=now).items():
+        channel = physical_incident(article)
+        if ref in used or not channel:
+            continue
+        pathway, check, weaken = _WATCH_CHECKS[channel]
+        watch.append({"id": ref, "title": article["title"], "channel": channel,
+                      "pathway": pathway, "check": check, "weaken": weaken})
+    watched = {entry["id"] for entry in watch}
+    return {**assessment, "watchlist": watch,
+            "developments": [d for d in assessment.get("developments", []) if d["id"] not in watched]}
+
+
 def _source_status(article: dict) -> str:
     text = article["title"] + " " + (article.get("description") or "")
     if re.search(r"\b(?:no|avoided|averted|denies|ruled out)\s+(?:an?\s+)?(?:shutdown|outage|disruption|strike|closure)s?\b", text, re.I):
+        return "Development"
+    if physical_incident(article) and re.search(r"\b(?:claims?|alleges?|unconfirmed|unverified)\b", article["title"], re.I):
+        return "Development"
+    if _PERSONNEL.search(article["title"]) and not (_POLICY_CHANGE.search(text) or physical_incident(article)):
         return "Development"
     if _OPERATION.search(text):
         return "Emerging threat" if _HYPOTHETICAL.search(text) else "Reported disruption"
@@ -111,6 +158,12 @@ def _source_status(article: dict) -> str:
 
 
 def validate_assessment(raw: dict, headlines: list[dict],
+                        *, now: datetime | None = None) -> dict:
+    result = _validate_events(raw, headlines, now=now)
+    return with_watchlist(result, headlines, now=now)
+
+
+def _validate_events(raw: dict, headlines: list[dict],
                         *, now: datetime | None = None) -> dict:
     """Fail closed for malformed events, unsupported claims or fabricated IDs."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -173,7 +226,7 @@ def validate_assessment(raw: dict, headlines: list[dict],
             len(publishers) < 2 or status not in ("Reported disruption", "Resolving")
         ):
             reason = ("Severe requires a reported or resolving disruption and two different publishers. "
-                      f"Received {status} with {len(publishers)} distinct publisher(s).")
+                      f"Submitted status: {status}. Distinct publishers: {len(publishers)}.")
             rejected.append(reason)
             continue
         if confidence == "High" and len(publishers) < 2:
@@ -197,13 +250,14 @@ def validate_assessment(raw: dict, headlines: list[dict],
         })
     context = [{"id": k, "title": title} for k, title in developments.items()]
     if context:
-        raw = {"summary": "Background developments are listed separately from supported shocks."}
+        raw = {"summary": "Some sources did not establish a classifiable disruption or threat."}
     if rejected:
         # The model summary may repeat rejected claims. Keep only validated events.
         if not results:
             failure = unassessed("No shock proposals passed evidence checks. " + " ".join(dict.fromkeys(rejected)))
             return {**failure, "developments": context}
-        raw = {"summary": f"Excluded {len(rejected)} proposed event(s). " + " ".join(dict.fromkeys(rejected))}
+        raw = {"summary": f"Excluded {len(rejected)} proposed event{'s' if len(rejected) != 1 else ''}. "
+               + " ".join(dict.fromkeys(rejected))}
     if not isinstance(raw.get("summary", ""), str):
         return unassessed("Classifier summary was invalid.")
     return {
@@ -277,6 +331,9 @@ probabilities or investment advice. If no material event is established,
 return events [] rather than claiming the world is safe.
 Use Reported disruption only when the excerpt describes actual operational
 effects. A bill awaiting further votes is at most an emerging threat.
+Treat personnel changes amid existing sanctions as background unless a specific
+new action or disruption is documented. Attribute single-source incident claims.
+Do not treat a reported incident as proof of lost throughput or higher prices.
 A critique of monetary policy by an investor is not a policy change.
 Distinguish ongoing labor disparities from abrupt employment disruptions.
 Exclude routine procurement, commentary and sentiment unless a cited source
@@ -294,7 +351,7 @@ def classify_shock_evidence(headlines: list[dict], indicators: list[dict],
     if not headlines:
         return unassessed("No eligible recent news retrieved.")
     if client is None and not settings.openai_api_key:
-        return unassessed("OPENAI_API_KEY not configured.")
+        return with_watchlist(unassessed("OPENAI_API_KEY not configured."), headlines, now=now)
     context = [
         {k: h.get(k) for k in ("id", "title", "source", "published_at", "description")}
         for h in headlines[:12]
@@ -318,4 +375,4 @@ def classify_shock_evidence(headlines: list[dict], indicators: list[dict],
         raw = json.loads(result.choices[0].message.content or "{}")
         return validate_assessment(raw, headlines, now=now)
     except Exception as exc:
-        return unassessed(f"Classifier unavailable ({type(exc).__name__}).")
+        return with_watchlist(unassessed(f"Classifier unavailable ({type(exc).__name__})."), headlines, now=now)

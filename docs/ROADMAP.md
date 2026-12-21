@@ -1,67 +1,61 @@
-# Macro Analyzer 2.0 — Product Roadmap
+# Macro Analyzer development roadmap
 
-**Updated:** 2026-12-16  
-**Strategic shift:** from proprietary recession-prediction engine toward an **auditable macroeconomic intelligence and risk-monitoring application**. See [MODEL_AUDIT.md](MODEL_AUDIT.md) for specific findings.
+Updated December 21, 2026 · [User guide](../README.md) · [Sample report](sample-report.md) · [Model audit](MODEL_AUDIT.md)
 
-## Product definition
+The goal is to help a researcher identify what changed, explain competing signals and decide which assumptions deserve a closer look. The milestones below describe proposed work in priority order. They carry no release dates.
 
-**Primary user need:** efficiently identify material changes in growth, inflation, labor conditions, credit, and market/financial conditions; distinguish level from momentum, place readings in historical context, reconcile conflicting signals, and translate findings into **neutral, source-linked financial planning considerations**.
+## Available today
 
-**Non-goals for initial release:** guarantee recessions or market returns; manufacture calibrated scenario probabilities from heuristic rules; generate asset allocation recommendations; backdate research outputs as issued forecasts.
+- **Monitor.** Thirteen FRED series and two optional researcher indices provide dated readings, three- and twelve-month changes, freshness flags and historical context. Direction and momentum are separate.
+- **News review.** A seven-day sample feeds the incident watchlist, event classification and experimental policy screen. Analysts can override a classification with a written rationale.
+- **Conditional analysis.** Four directional screens cover strengthening activity, a growth slowdown, energy and inflation pressure, and financial tightening. The rules can return mixed evidence or insufficient data.
+- **Reporting.** Users generate short or long Markdown reports on demand. AI assistance is optional. The PostgreSQL archive stores evidence and compares indicator readings with the previous saved snapshot.
 
-## Milestones and acceptance criteria
+Historical ranks use published series that can be revised. Saved reports preserve what was available to the app at generation time. Several reports generated from one release provide only one observation of that release.
 
-### M1 — Model and provenance audit (PR #6)
+## Next development cycle
 
-- [x] Inventory current outputs, source mappings, transformations, rules, and caveats.
-- [x] Rank evidence and methodological risks.
-- [x] Record known data-contract shortcomings as explicit expected-failing tests.
-- [x] Label Streamlit scenario ranges as illustrative/non-calibrated.
-- [ ] Product validity remains unproven; M1 does not claim to complete economic validation.
+### 1. Broaden economic coverage
 
-### M2 — Trustworthy indicator data layer (proposed PR #7)
+Prioritize real consumption, real disposable income, payrolls, continuing claims, average weekly hours and bank lending standards. Evaluate building permits, investment-grade spreads, delinquencies and inflation expectations for additional coverage. Aim for about 25 indicators, keeping only series that answer a distinct question.
 
-- [ ] Every published indicator includes a FRED series ID (or alternate traceable source), units, raw value, transformed value, observation date, retrieval timestamp, and provenance.
-- [ ] Explicit missing/stale thresholds by release frequency (daily, weekly, monthly, quarterly); no silently fresh-looking stale numbers.
-- [ ] Correct unemployment momentum to compare actual consecutive monthly UNRATE observations, not consecutive application runs.
-- [ ] Define and consistently calculate claims YoY using comparable 52-week periods (or explicitly specify an alternative; document seasonal-adjustment choices).
-- [ ] Handle revisions and date alignment; unit tests for weekend/holiday and missing observations; no API keys in logs.
+Acceptance criteria
 
-### M3 — Macro Risk Monitor minimum useful product (proposed PR #8)
+- Document the publisher, series identifier, units, transformation, frequency, release lag, seasonal adjustment and revision policy for every addition.
+- Test missing months, quarterly releases, delayed observations and revised values. Distinguish observation dates from release and retrieval dates.
+- Show which indicators share underlying data and avoid counting correlated readings as independent confirmations.
 
-- [ ] Five panels: growth, inflation, labor, credit, financial conditions; each with 1–3 carefully selected indicators.
-- [ ] Show latest values **with observation dates**, 3/12-month changes where meaningful, historical percentile or transparent benchmark, and missing/stale flags.
-- [ ] A material-changes view ranks changes by a predefined, interpretable rule and exposes underlying values and calculation.
-- [ ] Avoid numeric regime confidence or synthetic probabilities without calibration.
-- [ ] Works without the LLM; deterministic outputs have tested calculations and human-readable caveats.
+### 2. Identify material changes and trace transmission
 
-### M4 — External benchmark integration (proposed PR #9)
+Start with the question “Has credit pressure reached employers and households?” Compare spreads, bank lending standards, production, hiring, claims and consumption. Extend the same approach to energy costs and inflation.
 
-- [ ] Integrate established indicators only with verifiable source, expected update frequency, definitions, and target horizon.
-- [ ] Never directly equate SPF probability of negative GDP growth with an NBER recession-onset probability.
-- [ ] Surface contradictory signals side by side; no forced consensus or unexplained composite.
+Acceptance criteria
 
-### M5 — Historical signal evaluation (proposed PR #10)
+- Define a material change for each series in its own units. Expose the comparison window, raw readings and rule behind every flag.
+- Distinguish a new observation, a revised value, a data gap and a repeat snapshot. Explain what happens when there is no baseline.
+- Mark each proposed link as supported, contradicted or missing evidence. State what would change the assessment and avoid inferring causation from timing alone.
 
-- [ ] Predefine historical alerts and compare with verifiable observations available at each date.
-- [ ] Report episode-level lead time, false alarms, misses, sample coverage, dependence/overlap, and sensitivity to COVID.
-- [ ] Evaluate against naive benchmarks; do not optimize thresholds on the final holdout.
-- [ ] Explicitly separate descriptive historical context from reliable forecasting skill.
+### 3. Redesign the executive briefing
 
-### M6 — Financial planning use cases and reporting (proposed PR #11)
+Lead with up to three developments that meet the materiality rules. Put the evidence, counterevidence and next observable check beside each finding. Keep the complete indicator table accessible.
 
-- [ ] A weekly change digest with observed changes, historical context, and source links.
-- [ ] Separate **observation**, **interpretation**, and **potential planning implication** in every narrative.
-- [ ] Address liquidity risk, debt-service sensitivity, retirement withdrawal risk, and inflation exposure without client-specific recommendations.
-- [ ] Define measurable review rubric: time saved, unsupported statements, reproducibility, and usefulness to a planner.
+Acceptance criteria
 
-## Existing components to keep
+- Show the same findings in Streamlit and Markdown, with source links and dates.
+- Say when no material update is supported. Never manufacture a headline to fill a slot.
+- Evaluate review time, factual errors and whether a reader can reproduce the conclusions without AI access.
 
-- FRED and ALFRED loaders, data transforms where correct, test/CI infrastructure.
-- Existing Streamlit views, exports, and historical reports while they are explicitly labeled.
-- PostgreSQL forecast registry for genuine future issuance events; no simulated historical records.
-- Recession Research as an optional **experimental** workspace, not the core product.
+## Subsequent milestones
 
-## Pull-request discipline
+| Milestone | Proposed work | Acceptance criteria |
+| --- | --- | --- |
+| Weekly reporting | Run the same reporting logic without an open browser. Start with Friday at 5 PM Chicago time as a configurable schedule. | Handle daylight saving time, missed runs, retries, duplicate prevention and provider failures. Keep manual runs available and record how each report was initiated. |
+| Hypothesis tracking | Carry an event or hypothesis across reports with dated supporting evidence and invalidation rules. | Distinguish new evidence from repeated articles. Preserve prior judgments and distinguish unresolved questions from failed hypotheses. |
+| Historical analogues | Compare similar past episodes and subsequent three-, six- and twelve-month outcomes. | Predefine selection criteria, use release vintages where available, identify revisions and overlapping episodes, and report sample sizes, outcome ranges, misses and false alarms. Withhold conclusions when coverage is inadequate. |
+| Planning stress tests | Explore income interruption, inflation, borrowing costs and retirement withdrawals with user-supplied assumptions. | Keep scenario assumptions separate from economic observations. Show sensitivity to changed assumptions and never infer household balances from national data. |
 
-One milestone per PR, additive or narrowly scoped changes, tests and a clear methodological note, CI green before merge. Do not delete research or change PostgreSQL records as part of the product pivot. No live economic claims without observation dates and primary-source verification.
+## Research and release standards
+
+- Preserve existing reports, forecast records and [legacy research](LEGACY_ENGINE.md). Never present a retrospective simulation as a forecast issued at the time.
+- Keep source observations, rule-based interpretations and AI commentary distinguishable. Validate any proposed probability model separately before publishing probabilities.
+- Test deterministic behavior, missing providers and archive access. Keep credentials and private reports out of Git. Require passing CI and update the guide and fictional sample when behavior changes.

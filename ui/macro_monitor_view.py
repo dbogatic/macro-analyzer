@@ -5,6 +5,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from data.indicator_context import WINDOWS, economic_conditions
+
 
 def _format_number(value: float | None, unit: str) -> str:
     if value is None:
@@ -30,6 +32,59 @@ def _format_change(value: float | None, unit: str) -> str:
     if unit in {"%", "pp"}:
         return f"{value:+,.2f} pp"
     return f"{value:+,.2f} index points"
+
+
+def _render_context(items: list[dict]) -> None:
+    st.subheader("Economic conditions")
+    st.caption(
+        "Direction compares the latest reading with three months earlier. Momentum compares "
+        "that move with the preceding three months. Each implication describes one indicator. "
+        "Relative levels use ten years of history, falling back to five or three."
+    )
+    data = {item["series_id"]: item for item in items}
+    rows = []
+    for condition in economic_conditions(items):
+        item = data[condition["series_id"]]
+        rows.append({
+            "Dimension": condition["dimension"],
+            "Series": item["series_id"],
+            "Reading": _format_number(item["value"], item["unit"]),
+            "Level": condition["level"],
+            "3M change": _format_change(condition["change_3m"], item["unit"]),
+            "Direction": condition["direction"],
+            "Momentum": condition["momentum"],
+            "Economic implication": condition["implication"],
+            "Observation": item["observation_date"] or "n/a",
+        })
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+    with st.expander("Historical percentiles, medians and ranges"):
+        st.caption(
+            "Ranks use published history, independent of your saved reports. A rank of 80 "
+            "means the reading sits near the top fifth of earlier monthly readings. "
+            "Each prior month contributes its last available value. Ties count half."
+        )
+        years = st.radio("Comparison window", WINDOWS, index=WINDOWS.index(10), horizontal=True,
+                         format_func=lambda value: f"{value} years")
+        rows = []
+        for item in items:
+            info = item.get("history", {}).get(str(years), {})
+            usable = "percentile" in info and item["status"] == "available"
+            row = {
+                "Indicator": item["label"],
+                "Latest": _format_number(item["value"], item["unit"]),
+                "Rank (0–100)": info["percentile"] if usable else None,
+                "Months": f"{info.get('months', 0)}/{12 * years}",
+                "Coverage": item["status"] if item["status"] != "available" or usable else "Limited",
+            }
+            for key in ("median", "minimum", "maximum"):
+                row[key.title()] = _format_number(info.get(key), item["unit"]) if usable else "—"
+            rows.append(row)
+        st.dataframe(pd.DataFrame(rows), hide_index=True, height=38 + 35 * len(rows),
+                     column_config={"Rank (0–100)": st.column_config.ProgressColumn(
+                         min_value=0, max_value=100, format="%.1f")})
+        st.caption("Ranks require 90% coverage and data near both endpoints. "
+                   "Stale and unavailable readings are excluded. Historical data can be revised.")
 
 
 def render_monitor(items: list[dict]) -> None:
@@ -78,6 +133,7 @@ def render_monitor(items: list[dict]) -> None:
         "and 52-week comparison windows. Unavailable comparisons display n/a."
     )
 
+    _render_context(items)
     groups = list(dict.fromkeys(i["group"] for i in items))
     tabs = st.tabs(groups)
     for tab, group in zip(tabs, groups):
