@@ -13,6 +13,7 @@ from typing import Callable
 
 import pandas as pd
 
+from data.indicator_context import historical_context
 from data.loaders.fred_loader import load_series_range
 
 
@@ -169,7 +170,7 @@ def _comparison_value(
 
     if frequency == "weekly":
         # 13 weeks is the canonical quarterly comparison; 52 weeks annual.
-        target = latest - pd.Timedelta(weeks=13 if months == 3 else 52)
+        target = latest - pd.Timedelta(weeks=months * 13 // 3)
         tolerance_days = 7
     else:
         target = latest - pd.DateOffset(months=months)
@@ -202,6 +203,7 @@ def make_snapshot(spec: IndicatorSpec, raw: pd.Series, as_of: date) -> dict:
     value = float(series.iloc[-1])
     age = (as_of - latest_date.date()).days
     prev3 = _comparison_value(series, latest_date, 3, spec.frequency)
+    prev6 = _comparison_value(series, latest_date, 6, spec.frequency)
     prev12 = _comparison_value(series, latest_date, 12, spec.frequency)
     return {
         "key": spec.key, "label": spec.label, "group": spec.group,
@@ -209,8 +211,10 @@ def make_snapshot(spec: IndicatorSpec, raw: pd.Series, as_of: date) -> dict:
         "unit": spec.unit, "notes": spec.notes, "publisher": spec.publisher,
         "value": value, "observation_date": latest_date.date().isoformat(),
         "age_days": age,
+        "history": historical_context(series),
         "status": "stale" if age > spec.max_age_days else "available",
         "change_3m": None if prev3 is None else value - prev3,
+        "prior_change_3m": None if prev3 is None or prev6 is None else prev3 - prev6,
         "change_12m": None if prev12 is None else value - prev12,
         "chart": [
             {"date": dt.date().isoformat(), "value": float(v)}
@@ -226,7 +230,7 @@ def fetch_monitor_snapshots(
 ) -> list[dict]:
     """Fetch each FRED series independently; isolate outages per indicator."""
     end = as_of or date.today()
-    start = (pd.Timestamp(end) - pd.DateOffset(months=32)).date()
+    start = (pd.Timestamp(end) - pd.DateOffset(years=22)).date()
     output: list[dict] = []
     for spec in INDICATORS:
         try:

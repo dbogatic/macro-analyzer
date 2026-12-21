@@ -9,11 +9,13 @@ from datetime import datetime, timezone
 import streamlit as st
 
 from config.settings import settings
+from data.conditional_scenarios import evaluate_scenarios
 from data.geopolitical_loader import fetch_geopolitical_snapshots
+from data.indicator_context import compare_indicators
 from data.monitor_indicators import fetch_monitor_snapshots
 from data.news_intelligence import fetch_recent_news
 from llm.evidence_shock import (
-    us_transmission,
+    us_transmission, with_watchlist,
     SHOCK_TYPES, SEVERITIES, EVENT_STATUSES, TRANSMISSION_CHANNELS,
     apply_manual_override, classify_shock_evidence, unassessed,
 )
@@ -35,11 +37,13 @@ st.caption(
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
 def _load_monitor() -> list[dict]:
+    """Load indicator snapshots including multi-decade context."""
     return fetch_monitor_snapshots()
 
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
 def _load_geopolitical() -> list[dict]:
+    """Load the geopolitical series with the same monthly context windows."""
     # Optional researcher-hosted series; unavailable status is explicit.
     return fetch_geopolitical_snapshots()
 
@@ -82,6 +86,11 @@ if settings.database_url and settings.report_history_access_token:
         entered_archive_token,
     )
 
+compare_previous = archive_authorized and st.sidebar.checkbox(
+    "Compare with previous saved report", value=True,
+    help="Includes the earlier report ID, date and changed indicator readings in the download."
+)
+
 use_ai_report = st.sidebar.checkbox(
     "AI-assisted analysis and planning questions",
     value=bool(settings.openai_api_key),
@@ -111,6 +120,16 @@ if not settings.fred_api_key:
 with st.spinner("Loading macro, energy and geopolitical indicator observations..."):
     snapshots = _load_monitor() + _load_geopolitical()
 render_monitor(snapshots)
+
+with st.expander("Conditional scenarios · evidence and monitoring checks"):
+    st.caption("Three-month changes at the latest available dates. All three directions must agree "
+               "to support a pattern. The opposite pattern invalidates it. No probabilities are assigned.")
+    for case in evaluate_scenarios(snapshots):
+        st.markdown(f"**{case['name']} · {case['state']}**")
+        for signal in case["signals"]:
+            st.write(f"{signal['label']} · observed {signal['observed']} · "
+                     f"scenario requires {signal['expected']}")
+        st.caption(case["mechanism"] + " " + case["check"])
 
 st.divider()
 st.subheader("News intelligence")
@@ -164,9 +183,20 @@ else:
         else "OPENAI_API_KEY is not configured."
     )
 
+auto_assessment = with_watchlist(auto_assessment, headlines)
 st.write(f"**Automatic assessment status: {auto_assessment['status']}**")
 st.write(auto_assessment["reason"])
 st.caption(auto_assessment["limitations"])
+if auto_assessment["watchlist"]:
+    st.markdown("### Watchlist · unverified incident reports")
+    st.caption("These claims need independent checks. No severity or probability has been assigned.")
+    for story in auto_assessment["watchlist"]:
+        source = next(h for h in headlines if h["id"] == story["id"])
+        with st.expander(f"{story['channel']} · {story['title']}", expanded=True):
+            st.link_button(f"{story['id']} · {source['source']} · {source['published']}", source["url"])
+            st.write(story["pathway"])
+            st.write(story["check"])
+            st.caption(story["weaken"])
 if auto_assessment.get("developments"):
     st.markdown("**Background developments without a documented shock**")
     for story in auto_assessment["developments"]:
@@ -314,10 +344,20 @@ if st.button("Generate report", type="primary"):
         snapshots, headlines, effective_assessment,
         now=datetime.now(timezone.utc), constraint_analysis=constraint_screen,
     )
+    if compare_previous:
+        try:
+            previous = PostgresResearchReportStore(settings.database_url).previous_report(
+                datetime.fromisoformat(evidence["prepared_at_utc"])
+            )
+            evidence["comparison"] = compare_indicators(evidence["indicators"], previous)
+        except Exception:
+            # Never expose connection details or mistake a failed read for an empty archive.
+            evidence["comparison"] = {"status": "unavailable"}
     with st.spinner("Preparing source-indexed report..."):
         report, method = create_monitor_report(
             evidence, mode=report_length.lower(), use_ai=use_ai_report
         )
+    st.session_state["monitor_report_compared"] = compare_previous
     st.session_state["monitor_report"] = report
     st.session_state["monitor_report_method"] = method
     st.session_state["monitor_report_mode"] = report_length
@@ -343,6 +383,9 @@ if st.button("Generate report", type="primary"):
             "Report not archived: PostgreSQL and a valid private archive "
             "access token must be configured. The report remains downloadable."
         )
+
+if not archive_authorized and st.session_state.get("monitor_report_compared"):
+    st.session_state.pop("monitor_report", None)
 
 if st.session_state.get("monitor_report"):
     st.caption(

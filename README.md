@@ -4,7 +4,32 @@ Macro Analyzer is a Streamlit research dashboard for tracking U.S. economic cond
 
 **[Read a sample long report](docs/sample-report.md)** · See how rising credit spreads, stronger production and a proposed port restriction appear in a report built from fictional data.
 
-[Quick start](#quick-start) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing)
+[Quick start](#quick-start) · [Current capabilities](#current-capabilities) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing) · [Development plan](#development-plan)
+
+## Current capabilities
+
+Reports are generated **on demand**. A weekly schedule is planned. You can start with a FRED key alone and add news, AI assistance and report history independently.
+
+| Research question | What the monitor shows |
+| --- | --- |
+| What changed? | Three- and twelve-month moves, direction and momentum. With archive access, compare readings with the last saved report. |
+| How unusual is it? | Historical ranks over 3, 5, 10 and 20 years where coverage permits. Published series supply the history, so a new archive can show context immediately. |
+| Which reports need follow-up? | A watchlist flags unverified physical incidents. Event assessments link to sources and identify possible U.S. transmission channels. |
+| What evidence would change the interpretation? | Four conditional scenarios show the observations that support or contradict each pattern and flag missing evidence. |
+| What should a planner check? | Questions about income, expenses and refinancing identify household information still needed. The app does not calculate personal outcomes. |
+
+For example, a widening credit spread and falling unemployment claims can coexist. The financial tightening screen shows mixed evidence in that case. The [sample report](docs/sample-report.md#conditional-scenarios) shows how to review the individual signals.
+
+## Development plan
+
+The next priority is to expand coverage of household demand, labor and lending, then use those readings to distinguish isolated moves from broader economic changes.
+
+1. Add indicators for consumption, real income, hiring, hours and bank lending standards.
+2. Rank material changes, trace possible transmission across the economy and put the most important findings at the top of the briefing.
+3. Automate weekly reports and follow up on earlier hypotheses when new observations arrive.
+4. Evaluate historical analogues with data available at the time. Develop household stress tests with explicit assumptions.
+
+These are proposed improvements. See the [roadmap and acceptance criteria](docs/ROADMAP.md) for scope and sequencing.
 
 ## Quick start
 
@@ -56,8 +81,43 @@ Open the URL printed in the terminal, typically [localhost:8501](http://localhos
 
 | Mode | Contents |
 | --- | --- |
-| **Short** | Executive summary, compact indicator table, event evidence and selected constraints. |
-| **Long** | Detailed observations, three- and twelve-month changes, source notes, supported cross-indicator comparisons, uncertainties and monitoring checks. |
+| **Short** | Executive summary, economic conditions, compact indicator and scenario tables, watchlist, event evidence, selected constraints and a planning question when data permits. |
+| **Long** | Adds historical ranks and ranges, observation dates, twelve-month changes, source notes, scenario mechanisms, policy follow-up and monitoring checks. |
+
+## Historical context and changes since the last report
+
+Two different questions use different evidence.
+
+| Question | Evidence | Where to look |
+| --- | --- | --- |
+| How unusual is this reading? | Published time series, which may be revised | **Historical percentiles, medians and ranges** in the dashboard or **Historical context** in a long report |
+| What changed since I last saved a report? | The most recent earlier archived indicator snapshot | Unlock the archive, enable **Compare with previous saved report** and generate either report length |
+
+### Reading the economic conditions table
+
+The table separates the current level from three questions.
+
+| Column | What it tells you | Example for unemployment falling from 4.50% to 4.20% to 4.10% at three-month intervals |
+| --- | --- | --- |
+| Direction | Is the latest reading higher, lower or unchanged over three months? | Lower by 0.10 percentage points |
+| Momentum | How did the latest move compare with the preceding three months? | Declining more slowly, after a 0.30 percentage point drop |
+| Economic implication | What does the move suggest for this indicator? | Labor market improving, with a smaller decline in unemployment |
+
+A move from falling to rising is **Turned upward**. A rise after a flat period is **Began rising**. **Stabilized** means the latest change was zero after a nonzero move. Weekly comparisons use consecutive 13-week intervals. Direction and momentum use changes rounded to two decimal places. Missing prior changes prevent a momentum comparison. Stale readings are withheld from trend interpretation.
+
+Production growth, the Treasury spread and the Chicago Fed index use zero as a reference. Other rows show the lower quarter (rank below 25), upper quarter (above 75) or middle half of the series. The reference window is ten years, falling back to five and then three. Each row identifies the specific indicator used. A high percentile has different meanings for unemployment and production.
+
+### What counts as history
+
+For each series, compare the latest reading with the last available observation in each of the prior 36, 60, 120 or 240 calendar months. The reading’s own month is excluded. Industrial production and core PCE use year-over-year growth throughout. The percentile is 100 times the fraction of earlier readings below the current value, counting ties as half. A rank of 80 places a reading near the top fifth of that historical distribution.
+
+A window needs at least 90% of its months and at least one observation in both its first and last three months. Gaps are left empty. Stale or unavailable readings have no displayed rank. The observed range covers monthly samples and may omit intramonth extremes. Historical point-in-time releases may differ from today's series.
+
+### Comparing snapshots
+
+The comparison matches stable series IDs and units across short and long reports, independent of row order. It distinguishes newer observations, changes to the same observation date, freshness changes and missing data. A changed value for the same date warrants checking revisions or methodology. Two reports prepared minutes apart can contain identical observations. They add no observations to the historical windows.
+
+The comparison covers indicator readings only. It does not compare news events or attribute changes to them. The first authorized report has no baseline. An archive read error leaves the report available without a comparison. The downloaded report includes the baseline ID and earlier readings when comparison is enabled. Disable the option before generating a copy for wider circulation.
 
 ## News and reports
 
@@ -65,6 +125,7 @@ The news screen ranks up to 100 English-language candidates from the last seven 
 
 | Report label | How to read it |
 | --- | --- |
+| Watchlist | An excerpt mentions a possible physical incident. Check independent operational evidence before assigning severity. |
 | Background development | The excerpt provides context but lacks a clear disruption or threat signal. |
 | Emerging threat | A possible disruption warrants monitoring. For example, proposed export restrictions may still require a vote. |
 | Reported disruption | A source describes an operational effect. Independent confirmation may still be missing. |
@@ -72,6 +133,21 @@ The news screen ranks up to 100 English-language candidates from the last seven 
 | Unassessed | The evidence or service needed for an assessment was unavailable or insufficient. Risk remains unknown. |
 
 The classifier proposes up to five events, each with up to three types. **Moderate** covers credible threats or uncertain disruptions. **Severe** requires a reported or resolving operational disruption and at least two distinct publishers. Evidence confidence, event status and severity are separate judgments. Severity applies to the individual event. The monitor produces no aggregate risk score or proprietary recession forecast.
+
+### Watchlist and conditional scenarios
+
+The watchlist screens titles and descriptions for physical incidents affecting shipping, energy supply or production. Matching claims receive priority during article selection. A tanker incident can appear even when the classifier is unavailable or a proposed Severe event fails the publisher check. Each entry identifies the potential U.S. channel, evidence to seek and evidence that would weaken the case. Personnel changes alone do not establish an operational shock. Keyword matching may miss paraphrases, indirect denials and duplicated wire stories.
+
+Scenario checks use published data independently of the news screen and archive. The dashboard and reports evaluate these three-month directions:
+
+| Pattern | Conditions that support it |
+| --- | --- |
+| Strengthening activity | Faster industrial production growth, fewer initial claims and narrower high-yield spreads |
+| Growth slowdown | Slower production growth, more claims and higher unemployment |
+| Energy and inflation pressure | Higher Brent and core inflation alongside slower production growth |
+| Financial tightening | Wider high-yield spreads, a higher Chicago Fed financial conditions index and more claims |
+
+All three directions must match. The opposite pattern requires all three to reverse relative to the rule. Conflicting moves give mixed evidence. Flat readings are neutral and a missing or stale input takes precedence. These are descriptive stress tests, not estimated probabilities or predictions. The inflation screen checks concurrent pressure without attributing core inflation to oil. The financial screen requires labor evidence as well as tighter credit.
 
 ### Policy constraints and U.S. effects
 
@@ -82,7 +158,7 @@ The experimental policy screen looks for an actor and decision in the same cited
 ### Reading an AI-assisted report
 
 - `D` references identify indicator observations, `N` references identify news articles, and `E` labels identify events within a report. Follow the links in the source index to review the evidence.
-- Python formats the economic figures and attaches references to indicator pairs. The **AI-assisted analysis and planning questions** option lets the model select questions and draft hypothetical scenarios. Check the reasoning against the cited series. The model has no household balance sheet or income history.
+- Python formats the economic figures and attaches references to indicator pairs. The **AI-assisted analysis and planning questions** option lets the model select questions and explain possible links between pairs of indicators. Each explanation must mention both subjects and pass a plain-text screen for unsupported personal claims, numbers and other series. If it fails, a labeled standard explanation replaces it. Fixed household checks identify what records to consult before making any inference about cash coverage, refinancing or expenses. Check the reasoning against the cited series. The model has no household balance sheet or income history.
 - Disabling that option still allows automatic news and policy screening when the relevant keys are configured. These steps send article excerpts and selected evidence to OpenAI. Leave `OPENAI_API_KEY` empty to use the monitor without OpenAI calls.
 - If an AI request fails, the monitor can still produce a deterministic report. An empty news sample provides no assurance that risks are absent.
 
@@ -229,9 +305,9 @@ The calculation contract is implemented in [`data/monitor_indicators.py`](data/m
 
 - **YoY industrial production and core PCE inflation:** `100 × (current month index / same calendar month a year earlier − 1)`. A missing matching month means no fabricated YoY value.
 - **3- and 12-month changes:** latest displayed value **minus** the earlier frequency-aligned displayed value. These are arithmetic differences, **not percentage returns** or risk-score points. Changes in percentages or spreads are expressed in **percentage points**; prices use their original USD units; counts are counts; researcher indices and NFCI use index points.
-- **Frequency alignment:** monthly observations match the calendar month three or twelve months earlier. Weekly series use 13/52-week offsets with a seven-day comparison tolerance; daily series use date-based 3-/12-month offsets with ten-day tolerance. Missing comparisons show `n/a`.
+- **Frequency alignment:** monthly observations match the calendar month three, six or twelve months earlier. Weekly series use 13/26/52-week offsets with a seven-day comparison tolerance; daily series use date-based 3-/6-/12-month offsets with ten-day tolerance. Missing comparisons show `n/a`.
 - **Source freshness:** daily Treasury/oil/gas series become `stale` after **15 days**; daily high-yield spreads and weekly claims/NFCI/gasoline after **21 days**; monthly nowcast, production, unemployment and Sahm after **65 days**; core PCE after **75 days**; researcher geopolitical indices after **105 days**. These are operational age rules, **not** economically optimized thresholds.
-- **Missing data:** each source is fetched independently; unavailable or stale values are labeled. The indicator collector requests approximately 32 months of observations, cleans/deduplicates the data and excludes future dates.
+- **Missing data:** each source is fetched independently; unavailable or stale values are labeled. The indicator collector requests up to 22 years of observations to allow for publication lags and year-over-year transformations, cleans/deduplicates the data and excludes future dates.
 - **Historical reliability:** FRED and researcher-hosted series may be revised. A current download with historical observation dates is **not** a real-time vintage dataset; archived reports preserve what the application supplied when a report was generated, but do not themselves recreate a complete historical release-vintage database.
 
 ## Testing
@@ -248,6 +324,9 @@ The automated archive tests use a simulated database. For a live acceptance chec
 ## Code guide
 
 - `app.py` — minimal main application and caching.
+- `data/indicator_context.py` — monthly reference windows, economic conditions and comparisons between archived readings.
+- `data/conditional_scenarios.py` — directional tests for four scenarios and missing-data rules.
+- `tests/test_indicator_context.py` and `tests/test_conditional_scenarios.py` — coverage, momentum, archive differences and scenario tests.
 - `data/monitor_indicators.py` — source catalog, data acquisition, safe numeric transformations, observation dates, freshness states, comparison values.
 - `ui/macro_monitor_view.py` — current dashboard and per-indicator history.
 - `data/geopolitical_loader.py` — optional validated researcher CSV importer, no separate API key.
@@ -264,13 +343,6 @@ The automated archive tests use a simulated database. For a live acceptance chec
 - [Product roadmap](docs/ROADMAP.md) — prioritized future work.
 
 **Historical reference only:** earlier experiments are preserved separately in [Legacy Engine documentation](docs/LEGACY_ENGINE.md); they do not describe the current monitor.
-
-### Planned methodological enhancements (not implemented)
-
-1. Validate operational freshness tolerances against actual release calendars and flag material data revisions.
-2. Extend existing 3-/12-month comparisons with explicitly defined 1-month changes, historical percentiles and transparent material-change detection.
-3. Evaluate contradictory indicators and external benchmark interpretations with independently reviewed evidence.
-4. Develop longitudinal event identities and source-version tracking for comparing historical reports; validate usefulness before introducing any aggregate risk grade.
 
 ### Research limitations and disclaimer
 

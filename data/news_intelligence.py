@@ -82,6 +82,40 @@ _TOPICS = re.compile(
 )
 
 
+# Candidate selection only. A physical incident can merit review even when
+# there is too little evidence to classify its severity or economic effects.
+_ASSETS = {
+    "Shipping": re.compile(r"\b(?:tankers?|vessels?|cargo ships?|shipping lanes?|ports?|straits?|canal|hormuz)\b", re.I),
+    "Energy supply": re.compile(r"\b(?:pipelines?|refiner(?:y|ies)|oilfields?|oil terminals?|gas terminals?|power grid)\b", re.I),
+    "Production": re.compile(r"\b(?:factories|factory|chip plants?|semiconductor plants?|manufacturing plants?)\b", re.I),
+}
+_INCIDENT = re.compile(
+    r"\b(?:hit (?:by )?(?:a |sea )?mines?|str(?:uck|ike) (?:a )?mines?|damaged|"
+    r"attacked|sunk|seized|explosions?|outages?|shutdowns?|shut down|halts?|halted|"
+    r"blockades?|blocked|closures?|closed|suspended|supply interruption|rerouted)\b", re.I
+)
+_DISPUTED = re.compile(
+    r"\b(?:no|not|never|den(?:y|ies|ied)|false|hoax|ruled out|averted|avoided|"
+    r"drill|simulation|exercise|fictional|could|might|would|possible|proposed|plans? to)\b", re.I
+)
+
+
+def physical_incident(article: dict) -> str | None:
+    """Require an asset and incident in the same non-hypothetical excerpt."""
+    if _COMMENTARY.search(article["title"]):
+        return None
+    if _DISPUTED.search(article["title"]):
+        return None
+    for field in ("title", "description"):
+        for sentence in re.split(r"[.!?]\s+", article.get(field) or ""):
+            if _DISPUTED.search(sentence) or not _INCIDENT.search(sentence):
+                continue
+            for channel, pattern in _ASSETS.items():
+                if pattern.search(sentence):
+                    return channel
+    return None
+
+
 def _rank_news(items: list[dict], keywords: list[str], limit: int) -> list[dict]:
     """Rank before truncation. Newest first within each relevance tier."""
     ranked = []
@@ -91,7 +125,8 @@ def _rank_news(items: list[dict], keywords: list[str], limit: int) -> list[dict]
             continue
         text = title + " " + article["description"]
         custom = any(re.search(r"\b" + re.escape(k) + r"\b", text, re.I) for k in keywords)
-        score = 4 * custom + 2 * bool(_TOPICS.search(title)) + bool(_TOPICS.search(text))
+        score = (8 * bool(physical_incident(article)) + 4 * custom
+                 + 2 * bool(_TOPICS.search(title)) + bool(_TOPICS.search(text)))
         if score:
             ranked.append((score, article))
     seen = set()
@@ -126,6 +161,10 @@ def fetch_recent_news(
     ]
     extra = " OR ".join(f'"{term}"' for term in sanitized)
     query = MACRO_KEYWORDS + (" OR " + extra if extra else "")
+    for keyword in ("tanker", "pipeline", "refinery", "port closure", "semiconductor"):
+        candidate = f'{query} OR "{keyword}"'
+        if len(candidate) <= 500:
+            query = candidate
     if len(query) > 500:
         query = MACRO_KEYWORDS
     connection = client if client is not None else NewsApiClient(api_key=api_key)

@@ -33,7 +33,7 @@ def archive_access_allowed(
 
 
 SCHEMA_VERSION = 1
-METHODOLOGY_VERSION = "macro-shock-constraints-v1"
+METHODOLOGY_VERSION = "macro-indicator-context-v2"
 REPORT_MODES = ("short", "long")
 REPORT_METHODS = ("deterministic", "ai_draft", "deterministic_fallback")
 
@@ -212,6 +212,21 @@ class PostgresResearchReportStore:
                 (limit,),
             ).fetchall()
         return [_row(r) for r in rows]
+
+    def previous_report(self, prepared_at: datetime) -> dict | None:
+        """Load the most recently prepared earlier snapshot, with integrity checks."""
+        self.initialize()
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT report_id FROM research_reports
+                WHERE prepared_at_utc < %s
+                ORDER BY prepared_at_utc DESC, created_at_utc DESC, report_id DESC
+                LIMIT 1
+                """,
+                (prepared_at,),
+            ).fetchone()
+        return self.get_report(str(row["report_id"])) if row else None
 
     def get_report(self, report_id: str) -> dict | None:
         """Read an immutable report and validate both content checksums."""

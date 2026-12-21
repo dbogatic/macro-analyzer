@@ -309,7 +309,8 @@ def _report_example():
         dict(_indicators()[0], series_id="UNRATE", group="Labor market",
              label="Unemployment rate", unit="%", value=4.0, change_3m=-0.1),
     ]
-    news = _headlines()
+    news = _headlines() + normalize_headlines([_raw("Unrelated update", "Publisher C")], now=NOW)
+    news[-1]["id"] = "N3"
     return build_monitor_evidence(
         indicators, news, validate_assessment(_valid_assessment(), news, now=NOW), now=NOW,
     )
@@ -329,7 +330,9 @@ def test_ai_cannot_replace_observations_events_or_sources():
         assert ("loss of income? [D1] [D3]" in report) == (mode == "long")
         assert "0.06%" in report and "-0.02 percentage points" in report
         assert "5.65%" not in report and r"\n" not in report
-        assert "### E1" in report and "**N1**" in report and "**N2**" not in report
+        assert "### E1" in report and "**N1**" in report
+        # N2 is now an independently surfaced refinery interruption.
+        assert "Watchlist" in report and "**N2**" in report and "**N3**" not in report
         assert "2026-12-16T18:00:00+00:00" in report
         assert "### Energy" in report if mode == "long" else "| Indicator |" in report
 
@@ -442,4 +445,65 @@ def test_unemployment_rate_cannot_support_a_claims_interpretation():
     )
     assert method == "ai_draft"
     assert "new claims for unemployment" not in report
+    assert "Standard explanation" in report and "overlapping labor data" in report
     assert "loss of income? [D1] [D3]" in report
+
+
+def test_tanker_claim_prioritized_above_personnel_change_without_promoting_to_shock():
+    articles = [
+        _raw("Iran names new oil minister amid sanctions", "A"),
+        _raw("Iran claims two more tankers hit mines in Hormuz", "B"),
+    ]
+    client = SimpleNamespace(get_everything=lambda **kw: {"status": "ok", "articles": articles})
+    news = fetch_recent_news("fake", now=NOW, client=client)
+    assert news[0]["source"] == "B"
+    raw = _valid_assessment(events=[
+        _raw_event(title=h["title"], evidence_ids=[h["id"]]) for h in news
+    ])
+    result = validate_assessment(raw, news, now=NOW)
+    assert not result["events"]
+    assert [r["id"] for r in result["watchlist"]] == ["N1"]
+    assert [r["id"] for r in result["developments"]] == ["N2"]
+    for mode in ("short", "long"):
+        report = deterministic_report(build_monitor_evidence([], news, result, now=NOW), mode)
+        assert "Watchlist" in report and "vessel transit" in report and "**N1**" in report
+        assert "### E1" not in report
+
+
+def test_watchlist_survives_provider_failure_and_excludes_negation_and_stale_news():
+    news = normalize_headlines([
+        _raw("Port closed after storm", "A"),
+        _raw("No pipeline closure", "B"),
+        _raw("Tanker could be attacked", "C"),
+        _raw("Emergency drill simulates refinery shutdown", "D"),
+    ], now=NOW)
+    evidence = build_monitor_evidence([], news, unassessed("No key"), now=NOW)
+    assert [r["id"] for r in evidence["assessment"]["watchlist"]] == ["N1"]
+    later = datetime(2027, 1, 2, tzinfo=timezone.utc)
+    assert not build_monitor_evidence([], news, unassessed("No key"), now=later)["assessment"]["watchlist"]
+
+
+def test_watchlist_does_not_duplicate_accepted_event():
+    result = validate_assessment(_valid_assessment(), _headlines(), now=NOW)
+    assert [r["id"] for r in result["watchlist"]] == ["N2"]
+    assert result["events"][0]["evidence_ids"] == ["N1"]
+
+
+def test_rejected_severe_still_has_a_watchlist_path():
+    raw = _valid_assessment(events=[_raw_event(severity="Severe", status="Reported disruption")])
+    result = validate_assessment(raw, _headlines(), now=NOW)
+    assert not result["events"]
+    assert "N1" in {r["id"] for r in result["watchlist"]}
+
+
+def test_macro_prose_cannot_establish_household_savings_or_loan_terms():
+    from llm.monitor_report import _qualitative
+    pair = ("INDPRO", "ICSA")
+    for note in (
+        "If industrial production rises and claims fall, savings could last longer.",
+        "If industrial production slows and claims rise, a household might miss payments.",
+        "If industrial production rises and claims fall, families could receive better loan terms.",
+        "If industrial production improves, this could reduce inventory pressure.",
+    ):
+        assert not _qualitative(note, pair)
+    assert _qualitative("If industrial production slows, initial claims could rise as employers reduce staffing.", pair)
