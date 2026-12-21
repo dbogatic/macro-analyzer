@@ -1,10 +1,174 @@
-# Macro Analyzer — FRED Macro Risk Monitor
+# Macro Analyzer
 
-**Status:** An informational, source-attributed macroeconomic indicator dashboard. The main Streamlit application no longer produces its own recession probabilities, three-scenario percentage weights, or proprietary economic-regime predictions.
+Macro Analyzer is a Streamlit research dashboard for tracking U.S. economic conditions and assessing how reported disruptions could affect households and businesses. Compare **15 indicators**, review recent news alongside its sources, and download a short or long Markdown report. An optional PostgreSQL archive preserves each saved report and the evidence available when it was prepared.
 
-Instead it retrieves published data series through the [Federal Reserve Economic Data (FRED)](https://fred.stlouisfed.org/) API. It displays **observation dates**, data freshness, 3- and 12-month changes, visual histories, and links to source definitions. It does not recommend trades, portfolios, or financial planning actions.
+[Quick start](#quick-start) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing)
 
-## What is in the current main application?
+## Quick start
+
+Use Python 3.11 or later and a FRED API key. Run these commands from the repository root.
+
+**Windows PowerShell**
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+**macOS or Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+test -f .env || cp .env.example .env
+```
+
+If you already use a Conda environment, activate it in place of creating a virtual environment. Install the dependencies and keep your existing `.env` file.
+
+Edit `.env` in the project root. Replace the FRED placeholder and **clear unused optional values**, including the sample API keys in [`.env.example`](.env.example). Keep real credentials out of Git.
+
+| Variable | When to set it |
+| --- | --- |
+| `FRED_API_KEY` | Required to open the monitor and load the economic series. |
+| `NEWSAPI_KEY` | Enables the recent headline feed. |
+| `OPENAI_API_KEY` | Enables AI-assisted planning analysis. With news access, it also enables event classification and policy screening. |
+| `DATABASE_URL` | PostgreSQL connection URL for optional report history. |
+| `REPORT_HISTORY_ACCESS_TOKEN` | Shared archive password. Set it together with `DATABASE_URL`. |
+
+```bash
+python -m streamlit run app.py
+```
+
+Open the URL printed in the terminal, typically [localhost:8501](http://localhost:8501). Restart Streamlit after changing environment settings.
+
+### Your first report
+
+1. Review the counts of **available**, **stale** and **unavailable** sources. Open an indicator tab to check the observation date, chart and original source.
+2. Optionally enter up to three comma-separated news keywords. Use **Refresh news and reassess shock** to update the sample. News and assessment results are cached for 30 minutes. **Refresh indicator data** reloads the indicators, which are cached for six hours.
+3. Review the event evidence. Choose **Automatic** or **Manual override**. A manual judgment requires a written rationale, and the app leaves its policy constraints unassessed.
+4. Choose a report length. To keep a permanent copy in PostgreSQL, [unlock the archive](#postgresql-archive) before generating.
+5. Click **Generate report**, then **Download Markdown report**. Refreshing the dashboard does not regenerate an existing report. Generate again to include changed data or judgments.
+
+| Mode | Contents |
+| --- | --- |
+| **Short** | Executive summary, compact indicator table, event evidence and selected constraints. |
+| **Long** | Detailed observations, three- and twelve-month changes, source notes, supported cross-indicator comparisons, uncertainties and monitoring checks. |
+
+## News and reports
+
+The news screen ranks up to 100 English-language candidates from the last seven days by keyword and topic matches. It retains up to 12 after filtering common promotions, labeled opinion pieces and duplicate URLs or titles. Coverage can be incomplete, and several outlets may repeat a single wire story.
+
+| Report label | How to read it |
+| --- | --- |
+| Background development | The excerpt provides context but lacks a clear disruption or threat signal. |
+| Emerging threat | A possible disruption warrants monitoring. For example, proposed export restrictions may still require a vote. |
+| Reported disruption | A source describes an operational effect. Independent confirmation may still be missing. |
+| Partially assessed | Some proposed events failed evidence checks. The report retains qualifying events. |
+| Unassessed | The evidence or service needed for an assessment was unavailable or insufficient. Risk remains unknown. |
+
+The classifier proposes up to five events, each with up to three types. **Moderate** covers credible threats or uncertain disruptions. **Severe** requires a reported or resolving operational disruption and at least two distinct publishers. Evidence confidence, event status and severity are separate judgments. Severity applies to the individual event. The monitor produces no aggregate risk score or proprietary recession forecast.
+
+### Policy constraints and U.S. effects
+
+For each supported event the app suggests U.S. transmission checks, such as import lead times or factory output. A possible economic consequence alone does not establish a barrier to a policy decision.
+
+The experimental policy screen looks for an actor and decision in the same cited title or description. It checks excerpts for political, economic, financial, geopolitical, constitutional or legal constraints, plus timing. Each accepted constraint has a proposed effect and strength. Literal wording checks can miss paraphrases or accept misleading matches. Review the underlying documents before drawing conclusions about legal force. This is an independent educational adaptation inspired by Marko Papic’s *Geopolitical Alpha* ([background interview](https://rpc.cfainstitute.org/blogs/enterprising-investor/2020/marko-papic-geopolitical-forecasting-in-volatile-times)).
+
+### Reading an AI-assisted report
+
+- `D` references identify indicator observations, `N` references identify news articles, and `E` labels identify events within a report. Follow the links in the source index to review the evidence.
+- Python formats the economic figures and attaches references to indicator pairs. The **AI-assisted analysis and planning questions** option lets the model select questions and draft hypothetical scenarios. Check the reasoning against the cited series. The model has no household balance sheet or income history.
+- Disabling that option still allows automatic news and policy screening when the relevant keys are configured. These steps send article excerpts and selected evidence to OpenAI. Leave `OPENAI_API_KEY` empty to use the monitor without OpenAI calls.
+- If an AI request fails, the monitor can still produce a deterministic report. An empty news sample provides no assurance that risks are absent.
+
+## PostgreSQL archive
+
+The dashboard and Markdown downloads work without a database. To enable history, create a PostgreSQL database and set both values in your local `.env` or deployment secrets. Replace every placeholder, including the port if your instance uses a different one.
+
+```dotenv
+DATABASE_URL=postgresql://db_user:db_password@localhost:5432/database_name
+REPORT_HISTORY_ACCESS_TOKEN=replace_with_a_long_random_secret
+```
+
+Generate a private token locally with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. This token is separate from the database password. Everyone with the shared token can read the same history. Keep it private and avoid storing confidential client data.
+
+### Save and reopen a report
+
+1. Restart Streamlit and enter the configured token in **Private report archive access token** in the sidebar.
+2. Click **Generate report**. Confirm **Saved to PostgreSQL** and an **Archived report ID**. A successful download alone does not confirm a database write.
+3. In **Saved research report history**, click **Load saved reports**, select one of the latest 50 entries, then click **Open archived report**. Expand **Archived evidence and provenance** to inspect the saved JSON.
+
+Each authorized generation appends a new UUID, Markdown, evidence snapshot, timestamps, mode, method, versions and SHA-256 checksums. Retrieval checks both hashes. A database error leaves the generated report available for download in that session.
+
+### Verify in pgAdmin
+
+Connect to the host, port and database in `DATABASE_URL`. Open **Schemas → public → Tables** for a default schema configuration and refresh **Tables** after the first authorized access. In the Query Tool, run the following read-only checks.
+
+```sql
+SELECT current_database(), current_schema(), inet_server_port();
+
+SELECT report_id, created_at_utc, report_mode, report_method
+FROM research_reports
+ORDER BY created_at_utc DESC
+LIMIT 10;
+```
+
+If the table is missing, verify the connection and schema, then check the save status in Streamlit. The archive uses `research_reports` independently of the legacy forecast tables. The app initializes the table, index, trigger function and update/delete guard on first use of each store instance. Its database role needs permissions to create and maintain those objects and to select and insert records. Restrict network access and arrange backups separately.
+
+## Methodology and evidence hierarchy
+
+The published [RECRISKUSP50](https://fred.stlouisfed.org/series/RECRISKUSP50) nowcast estimates whether the U.S. is currently in recession. It does not estimate the chance of a recession starting in the next six or twelve months.
+
+```text
+Published indicator observations                   Recent source-linked news
+(FRED / EIA / researcher data)                      (NewsAPI, last seven days)
+          |                                                    |
+Values / units / date / availability               Publisher / URL / publication
+          |                                                    |
+          +----------------------+-----------------------------+
+                                 |
+                      Research evidence context
+                                 |
+           +---------------------+---------------------+
+           |                                           |
+    Macroeconomic signals                   Individual reported shocks
+    (growth, labor, inflation,              (type, severity, status,
+     rates, credit and energy)               confidence, possible channels)
+           |                                           |
+           |                               Source-linked policy constraints
+           |                               (only when actor/action documented)
+           +---------------------+---------------------+
+                                 |
+                   Short / Long research reports
+                                 |
+                 Optional append-only PostgreSQL history
+```
+
+The application deliberately separates **four questions**:
+
+1. **What is observed?** Economic levels and changes with source links, observation dates, different release lags, and explicit missing/stale states.
+2. **What is reported?** Specific disruptions or threats drawn from recent, attributed news and classified **event by event**. News accounts are reports, not independent confirmation.
+3. **What could constrain policy responses?** Political, economic, financial, geopolitical, constitutional/legal and time constraints supported by cited articles about an identifiable decision-maker and proposed action.
+4. **How could this matter economically?** Possible pathways through inflation, production, employment, growth, rates, credit, liquidity and fiscal conditions. The report identifies plausible mechanisms and neutral planning questions, not quantified causal effects or investment recommendations.
+
+### What the term “macro risk” means in this version
+
+| Dimension | Actual output | Boundary |
+| --- | --- | --- |
+| **Economic backdrop** | Observed indicator levels, 3-/12-month differences and source dates | No aggregate risk grade or validated combination weights |
+| **Contemporaneous recession state** | Externally published nowcast | Not an application-generated forward recession probability |
+| **A particular shock** | Reported type(s), Moderate/Severe severity, event status, evidence confidence and possible channels | Not a country-wide risk grade or an event probability |
+| **Policy constraints** | Source-attributed preliminary constraint screen | Not a verified legal conclusion or outcome forecast |
+| **Professional interpretation** | A source-linked report describing corroborations, tensions and limitations | No systematic economic-relevance score or personalized action |
+
+**Corroboration is not vote-counting:** unemployment and the Sahm indicator share labor information; high-yield spreads and NFCI can reflect overlapping financial conditions. A group of correlated series is not a collection of statistically independent signals. Mixed or conflicting observations are research questions, not inputs to an undocumented scoring formula.
+
+## Indicator reference
+
+The active dashboard includes **13 FRED-distributed series** and **two optional researcher-hosted geopolitical indices**. FRED is the distributor, not necessarily the originator. Each source's definition, observation frequency and measured unit matter.
 
 | Category | FRED series | Measurement | Source |
 | --- | --- | --- | --- |
@@ -26,43 +190,60 @@ Instead it retrieves published data series through the [Federal Reserve Economic
 
 **Energy and geopolitics:** Energy observations are market or retail prices. Movements are expressed in source currency units and shown with explicit observation dates; they are not converted into a custom energy-shock probability. The external [AI-GPR monthly dataset](https://www.matteoiacoviello.com/ai_gpr.html) is retrieved directly from the original researchers, not from FRED. It is based on AI classification of newspaper content, normalized to a long-run average of 100 (1985–2019). The monthly CSV provides `GPR_AI` and `GPR_OIL`; these are measures of news coverage, **not** the probability of war, a forecast of energy prices, or a count of confirmed disruptions. The importer validates expected column names, displays source attribution and stale/missing indicators, and does not impute missing data. The original researchers periodically revise historical readings, so the current file is not a point-in-time historical archive. If the source cannot be retrieved, the geopolitical panel reports unavailable observations rather than silently substituting arbitrary numbers.
 
-**Key distinctions:**
+### Interpreting each indicator
 
-- **RECRISKUSP50 is a nowcast, not a 6- or 12-month recession forecast.** Its methodology comes from external researchers, not the Federal Reserve. It is displayed as published; the application never calculates an alternative probability.
-- **SAHMREALTIME is a recession-onset detection indicator, not a probability.** The conventional signal threshold is 0.50 percentage points; its readings are shown without converting them to a custom risk score.
-- **NFCI, yield spreads, credit spreads, unemployment, and industrial production are indicators, not predictions.** Users interpret them together; the app does not synthesize a probability.
-- **Historical FRED data may be revised.** The displayed observation date is not a reconstructed release timestamp or historical vintage. Dates differ by source frequency; stale/missing data are explicitly flagged.
-- **Claims comparisons** use 13 and 52 weeks; other indicators use approximately 3- and 12-month comparisons (with frequency-specific alignment). The application reports **differences** in original displayed series units, not expected changes.
+| Lens | What to examine | Why it matters | Interpretation control |
+| --- | --- | --- | --- |
+| **External nowcast — RECRISKUSP50** | Current-recession estimate and its date | Contemporaneous cross-check against activity and labor evidence | Not a prediction for a future 6–12-month window |
+| **Growth — INDPRO YoY** | Expansion, contraction and momentum in production | Weakening activity can corroborate an economic slowdown | Manufacturing and production are not equivalent to total GDP |
+| **Labor — UNRATE** | Sustained change in joblessness | Broad labor deterioration may affect incomes and consumption | One-month increases can be noisy; inspect related labor series |
+| **Labor — SAHMREALTIME** | Current reading and standard **0.50 percentage-point recession-onset trigger** | Detects a material increase in three-month average unemployment relative to its recent low | Recession-onset indicator, not a calibrated future probability |
+| **Labor — ICSA** | Persistence of changes in weekly new claims | Potentially earlier evidence of layoffs | Weekly variability, seasonal adjustments and reporting revisions |
+| **Inflation — core PCE YoY** | Inflation persistence or moderation | Purchasing power and monetary-policy trade-offs | Excludes direct food and energy; household exposure can differ |
+| **Rates — T10Y3M** | Inversion and changes in the term spread | Yield-curve information about financial conditions and policy expectations | Inversion is not a recession certainty or causal proof; steepening can have different explanations |
+| **Credit — high-yield OAS** | Spread level and widening/narrowing | Corporate funding stress and the market price of credit risk | Includes risk premia; not itself a default or recession probability |
+| **Financial conditions — NFCI** | Index relative to its historical zero baseline and its direction | Broad financing conditions: positive readings reflect tighter-than-average conditions | Historical zero is not a crisis threshold |
+| **Energy — WTI, Brent, Henry Hub** | Price levels, time patterns and differences across benchmarks | Energy-input, inflation and production-cost context | Supply, demand, weather, storage and other drivers coexist |
+| **Households — regular gasoline** | Retail price changes | Illustrates a direct household cash-flow transmission channel | U.S. average, not a local household's actual expenditure |
+| **Geopolitical news — AI-GPR** | Monthly news-index level and direction | Context for geopolitical attention and potential global disruption | News coverage, not war probability or an observed economic loss |
+| **Oil geopolitics — Oil GPR** | Monthly news-index readings about geopolitical oil threats/acts | Helps target follow-up research on potential oil-system exposure | Does not estimate barrels lost or independently confirm a physical disruption |
 
-## Quick start
+### How to interpret combinations without inventing a score
 
-Prerequisites: Python 3.11 or newer, a FRED API key.
+The patterns below are **illustrative research prompts**, not rules automatically calculated by the dashboard or evidence of predictive accuracy.
+
+| Observed combination | What to investigate | What it does **not** establish |
+| --- | --- | --- |
+| Rising initial claims + rising unemployment + rising Sahm indicator | Whether labor-market deterioration is persistent and broadening; compare production and the external nowcast | A guaranteed recession or its future probability |
+| Weak industrial production + inverted 10Y–3M curve | Whether weakness in activity coincides with restrictive policy or growth expectations | That the curve caused the slowdown |
+| Widening high-yield spreads + increasing NFCI | Whether credit availability, refinancing costs and liquidity conditions are deteriorating | Confirmed financial-system failure |
+| Persistent core PCE inflation + higher oil and retail gasoline | Whether inflation pressures are broadening and household real purchasing power is affected | That a specific geopolitical event caused the price change |
+| AI-GPR / Oil GPR rises + energy-price movement + disruption headlines | Whether cited articles actually describe a material supply, trade or security interruption | That attention or correlation alone confirms a shock |
+| Improving inflation + weakening employment | The possible monetary-policy trade-off and differing data lags | One unambiguous bullish or bearish “macro regime” |
+
+### Transformations, alignment and data quality
+
+The calculation contract is implemented in [`data/monitor_indicators.py`](data/monitor_indicators.py), not inferred from the narrative:
+
+- **YoY industrial production and core PCE inflation:** `100 × (current month index / same calendar month a year earlier − 1)`. A missing matching month means no fabricated YoY value.
+- **3- and 12-month changes:** latest displayed value **minus** the earlier frequency-aligned displayed value. These are arithmetic differences, **not percentage returns** or risk-score points. Changes in percentages or spreads are expressed in **percentage points**; prices use their original USD units; counts are counts; researcher indices and NFCI use index points.
+- **Frequency alignment:** monthly observations match the calendar month three or twelve months earlier. Weekly series use 13/52-week offsets with a seven-day comparison tolerance; daily series use date-based 3-/12-month offsets with ten-day tolerance. Missing comparisons show `n/a`.
+- **Source freshness:** daily Treasury/oil/gas series become `stale` after **15 days**; daily high-yield spreads and weekly claims/NFCI/gasoline after **21 days**; monthly nowcast, production, unemployment and Sahm after **65 days**; core PCE after **75 days**; researcher geopolitical indices after **105 days**. These are operational age rules, **not** economically optimized thresholds.
+- **Missing data:** each source is fetched independently; unavailable or stale values are labeled. The indicator collector requests approximately 32 months of observations, cleans/deduplicates the data and excludes future dates.
+- **Historical reliability:** FRED and researcher-hosted series may be revised. A current download with historical observation dates is **not** a real-time vintage dataset; archived reports preserve what the application supplied when a report was generated, but do not themselves recreate a complete historical release-vintage database.
+
+## Testing
+
+Run the same compilation and offline test checks as the pull request workflow from the project root.
 
 ```bash
-pip install -r requirements.txt
-```
-
-In your project-root `.env` file (not tracked by Git):
-
-```dotenv
-FRED_API_KEY=your_own_key
-```
-
-Run:
-
-```bash
-streamlit run app.py
-```
-
-The main page automatically loads the selected FRED series. Use **Refresh FRED data** to clear the six-hour data cache. Individual data-source failures appear as unavailable instead of aborting the entire dashboard.
-
-Run offline tests (no API key needed):
-
-```bash
+python -m compileall -q .
 python -m pytest -q
 ```
 
-## Architecture and status
+The automated archive tests use a simulated database. For a live acceptance check, generate a report against a test database, restart Streamlit, reopen the same UUID and compare the saved Markdown and evidence. A successful test leaves a permanent row in that database.
+
+## Code guide
 
 - `app.py` — minimal main application and caching.
 - `data/monitor_indicators.py` — source catalog, data acquisition, safe numeric transformations, observation dates, freshness states, comparison values.
@@ -70,27 +251,25 @@ python -m pytest -q
 - `data/geopolitical_loader.py` — optional validated researcher CSV importer, no separate API key.
 - `tests/test_energy_geopolitics.py` — offline verification of energy units, source identities, geopolitical schema, and graceful missing-data handling.
 - `tests/test_macro_monitor.py` — offline tests of source provenance, alignment, staleness, no proprietary probability calculations, and error isolation.
-- [Model and data audit](docs/MODEL_AUDIT.md) — findings from the original proprietary macro engine.
+- `data/news_intelligence.py` — fresh, filtered and attributed NewsAPI articles.
+- `llm/evidence_shock.py` — source-ID-backed multi-event shock assessment with no-data safeguards.
+- `llm/constraint_analysis.py` — separate source-constrained policy and geopolitical constraint screening.
+- `llm/monitor_report.py` — deterministic and optionally AI-assisted short/long reports.
+- `data/storage/research_reports.py` — optional PostgreSQL immutable research-report archive, evidence snapshots, integrity hashes and read-only history.
+- `tests/test_research_report_store.py` — offline mocked PostgreSQL archive and integrity checks.
+- `tests/test_news_intelligence.py` — offline article, multi-event classification, override, and report tests.
+- `tests/test_constraint_analysis.py` — offline source, applicability, counterevidence, and no-fabricated-bindingness tests.
 - [Product roadmap](docs/ROADMAP.md) — prioritized future work.
 
-### Prior versions and experimental work
+**Historical reference only:** earlier experiments are preserved separately in [Legacy Engine documentation](docs/LEGACY_ENGINE.md); they do not describe the current monitor.
 
-**No prior research or model history has been deleted.** The previous scoring, regime, proprietary scenario probabilities, legacy backtesting, regression-based recession research, SQLite history, and PostgreSQL forecast-registry code remain in the repository for reproducibility and separate research. **They are not invoked by the current main Streamlit application.**
+### Planned methodological enhancements (not implemented)
 
-- [Archived legacy architecture and operation guide](docs/LEGACY_ENGINE.md).
-- `forecasting/recession_model.py` and `forecasting/recession_research.py` remain experimental.
-- `backtesting/` retains the historical scenario studies, including the explicitly unverified 3.5× Baa spread proxy.
-- `data/storage/` retains the forecast registry; the current app does not create live forecasts or initialize forecast-database tables.
+1. Validate operational freshness tolerances against actual release calendars and flag material data revisions.
+2. Extend existing 3-/12-month comparisons with explicitly defined 1-month changes, historical percentiles and transparent material-change detection.
+3. Evaluate contradictory indicators and external benchmark interpretations with independently reviewed evidence.
+4. Develop longitudinal event identities and source-version tracking for comparing historical reports; validate usefulness before introducing any aggregate risk grade.
 
-**Research result for context:** the earlier retrospective 2006–2023 experiment evaluated only 42 forecast windows and underperformed an expanding recession base-rate benchmark. This result is preserved in [legacy documentation](docs/LEGACY_ENGINE.md) and does not justify user-facing forecast probabilities.
-
-### Next development priorities
-
-1. Validate series freshness thresholds and alert users to meaningful revisions/publication lags.
-2. Provide explicit 1/3/12-month economic changes, historical percentiles, and transparent material-change detection.
-3. Add source-grounded interpretation of conflicting indicators and compare source-defined external benchmarks.
-4. Build a planner-focused, evidence-linked change report; assess usefulness independently.
-
-### Disclaimer
+### Research limitations and disclaimer
 
 Macro Analyzer is for informational research and educational use. Published indicators and external recession estimates are not guarantees and can be revised or wrong. This project does not provide financial, legal, or tax advice, individualized recommendations, or validated market forecasts. Verify primary-source release information before professional or client-facing use.
