@@ -6,6 +6,7 @@ automatic adjustment to the deprecated heuristic scenario engine.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re
 from urllib.parse import urlsplit
 
 from newsapi import NewsApiClient
@@ -66,6 +67,46 @@ def normalize_headlines(
     return output
 
 
+_COMMENTARY = re.compile(
+    r"^\s*(?:opinion|editorial|commentary|op-ed|column|perspective)\s*[:|—-]|"
+    r"\b(?:stocks? to (?:buy|own|sell)|gift guide|box office|price prediction)\b", re.I
+)
+
+_TOPICS = re.compile(
+    r"\b(?:federal reserve|fed rates?|interest rates?|inflation|recession|gdp|"
+    r"payrolls?|unemployment|jobless claims|yield curve|treasury yields?|"
+    r"credit spreads?|bank failures?|liquidity crisis|default|central banks?|"
+    r"crude|oil|gasoline|natural gas|opec|refiner(?:y|ies)|pipelines?|tankers?|"
+    r"hormuz|red sea|shipping|ports?|blockade|supply chains?|sanctions?|"
+    r"tariffs?|trade war|export controls?|layoffs?|plant closures?|semiconductors?|grid outage|cyberattacks?)\b", re.I
+)
+
+
+def _rank_news(items: list[dict], keywords: list[str], limit: int) -> list[dict]:
+    """Rank before truncation. Newest first within each relevance tier."""
+    ranked = []
+    for article in items:
+        title = article["title"]
+        if _COMMENTARY.search(title):
+            continue
+        text = title + " " + article["description"]
+        custom = any(re.search(r"\b" + re.escape(k) + r"\b", text, re.I) for k in keywords)
+        score = 4 * custom + 2 * bool(_TOPICS.search(title)) + bool(_TOPICS.search(text))
+        if score:
+            ranked.append((score, article))
+    seen = set()
+    result = []
+    for _, article in sorted(ranked, key=lambda pair: -pair[0]):
+        title = re.sub(r"\W+", " ", article["title"].casefold()).strip()
+        if title in seen:
+            continue
+        seen.add(title)
+        result.append({**article, "id": f"N{len(result) + 1}"})
+        if len(result) >= limit:
+            break
+    return result
+
+
 def fetch_recent_news(
     api_key: str, *, keywords: list[str] | None = None,
     now: datetime | None = None, client=None, limit: int = 12,
@@ -92,7 +133,7 @@ def fetch_recent_news(
         response = connection.get_everything(
             q=query, language="en", sort_by="publishedAt",
             from_param=(now - timedelta(days=7)).date().isoformat(),
-            page_size=min(100, max(30, limit * 3)),
+            page_size=100,
         )
         if response.get("status") != "ok":
             raise ValueError("NewsAPI returned non-success status")
@@ -101,6 +142,7 @@ def fetch_recent_news(
         raise RuntimeError(
             f"News retrieval unavailable ({type(exc).__name__})"
         ) from None
-    return normalize_headlines(
-        response.get("articles") or [], now=now, days=7, limit=limit,
+    candidates = normalize_headlines(
+        response.get("articles") or [], now=now, days=7, limit=100,
     )
+    return _rank_news(candidates, sanitized, limit) if limit > 0 else []

@@ -186,8 +186,27 @@ or an independent fact-checking service.
 - **Short** and **Long** deterministic source-indexed Markdown reports include
   each event and, where supported, its linked constraints. Long reports add
   conditional outcomes, monitoring triggers, interpretation controls and neutral
-  financial-planning considerations. Optional AI narratives are labeled drafts,
-  and provider failures fall back to deterministic reporting.
+  financial-planning considerations. Python renders observations, changes, dates
+  and citations in both modes. The optional AI step selects predefined conditional planning
+  questions about pairs of current indicators and drafts qualitative interpretations.
+  Python adds citations for each pair. The prose filter rejects digits, links and
+  citation markup. It cannot verify the meaning of a claim. Review interpretations
+  against the cited series before use. Invalid selections or a provider
+  failure leaves the deterministic report available. Event classification
+  and policy screening are separate AI steps and still require human review.
+- Explicitly labeled opinion pieces and common promotional headlines are excluded.
+  A keyword screen separates background developments from possible threats and
+  reported operational disruptions in proposed events. It can miss paraphrases
+  and cannot independently confirm an incident. U.S. transmission checks describe
+  evidence to look for. Policy screening requires the named actor and decision
+  wording in the same cited title or description. Each constraint requires a
+  short source excerpt containing a category-specific term. This conservative
+  filter can miss synonyms and cannot establish that an interpretation is correct. Missing wording can leave an
+  actual decision unassessed.
+- The news screen ranks up to 100 recent candidates by extra keywords and
+  macro terms in titles and descriptions. It keeps up to 12 matched items
+  after URL and normalized title deduplication. This can miss relevant news.
+  The report bibliography includes news linked to events or policy screens.
 - No custom recession forecasts, macro shock probabilities, aggregate risk scores,
   scenario weights, or portfolio instructions are calculated.
 
@@ -238,7 +257,7 @@ against the intended deployment before production use.
 
 ## 5. Installation and use
 
-Prerequisites: Python 3.11 or newer and a FRED API key. Optional NEWSAPI_KEY and OPENAI_API_KEY enable recent-news classification and AI-assisted narrative drafting.
+Prerequisites: Python 3.11 or newer and a FRED API key. Optional NEWSAPI_KEY and OPENAI_API_KEY enable recent-news classification and AI-assisted planning questions.
 
 ```bash
 pip install -r requirements.txt

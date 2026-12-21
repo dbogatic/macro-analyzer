@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import re
 
 from openai import OpenAI
 from config.settings import settings
@@ -66,6 +67,49 @@ def _bounded_categories(value, allowed, maximum=5, required=False):
     return value
 
 
+# Conservative triage of source text, independent of the model's proposed label.
+_OPERATION = re.compile(
+    r"\b(?:shut(?:s|ting)? down|shutdowns?|halt(?:s|ed|ing)?|interruptions?|"
+    r"disrupt(?:ed|ions?)|closures?|closed|outages?|strikes?|layoffs?|"
+    r"suspend(?:ed|s)|blocked|blockades?|attacks?|defaults?|bank failures?|"
+    r"shortages?|damaged|curtailed|sanctions? imposed|takes? effect)\b", re.I
+)
+_THREAT = re.compile(
+    r"\b(?:export controls?|tariffs?|sanctions?|embargo|restrictions?|"
+    r"threatens? to|mobilization|ultimatum|strike vote|evacuation|"
+    r"proposed ban|rate (?:cut|hike)|debt ceiling)\b", re.I
+)
+_HYPOTHETICAL = re.compile(
+    r"\b(?:could|might|may|would|risk of|threat of|possible|potential|"
+    r"avoids?|averted|no|denies|plans? to|proposed)\b", re.I
+)
+
+_US_CHECKS = {
+    "Employment": "Look for changes in U.S. claims and payrolls in exposed industries.",
+    "Trade/production": "Check U.S. import lead times and factory output for supply interruptions.",
+    "Inflation": "Check whether higher input costs reach U.S. wholesale and consumer prices.",
+    "Credit availability": "Check U.S. lending standards and spreads for tighter financing.",
+    "Economic growth": "Check U.S. orders and production for sustained changes in demand.",
+    "Interest rates": "Compare U.S. Treasury yields with actual borrowing quotes.",
+    "Fiscal conditions": "Check published U.S. budget decisions and implementation dates.",
+    "Liquidity/financial stability": "Check U.S. funding spreads and bank liquidity disclosures.",
+}
+
+
+def us_transmission(event: dict) -> str:
+    checks = [_US_CHECKS[c] for c in event["channels"] if c in _US_CHECKS]
+    return " ".join(checks[:2]) or "No U.S. transmission channel identified."
+
+
+def _source_status(article: dict) -> str:
+    text = article["title"] + " " + (article.get("description") or "")
+    if re.search(r"\b(?:no|avoided|averted|denies|ruled out)\s+(?:an?\s+)?(?:shutdown|outage|disruption|strike|closure)s?\b", text, re.I):
+        return "Development"
+    if _OPERATION.search(text):
+        return "Emerging threat" if _HYPOTHETICAL.search(text) else "Reported disruption"
+    return "Emerging threat" if _THREAT.search(text) else "Development"
+
+
 def validate_assessment(raw: dict, headlines: list[dict],
                         *, now: datetime | None = None) -> dict:
     """Fail closed for malformed events, unsupported claims or fabricated IDs."""
@@ -76,10 +120,21 @@ def validate_assessment(raw: dict, headlines: list[dict],
     if not isinstance(raw, dict) or not isinstance(raw.get("events"), list):
         return unassessed("Classifier did not supply valid event records.")
     proposed = raw["events"]
+    placeholders = {"sample-limited overview", "reported facts and uncertainty",
+                    "what is not independently established", "short"}
+    fields = [raw.get("summary")]
+    for record in proposed:
+        if isinstance(record, dict):
+            fields.extend(record.get(k) for k in ("title", "reason", "limitations"))
+    if any(isinstance(v, str) and " ".join(v.casefold().split()).rstrip(".") in placeholders
+           for v in fields):
+        return unassessed("Classifier returned template text. Review sources and reassess.")
     if len(proposed) > MAX_EVENTS:
         return unassessed("Classifier exceeded the event limit.")
     results, titles = [], set()
-    for ordinal, event in enumerate(proposed, start=1):
+    rejected = []
+    developments = {}
+    for event in proposed:
         if not isinstance(event, dict):
             return unassessed("Malformed event.")
         title, reason = event.get("title"), event.get("reason")
@@ -101,20 +156,34 @@ def validate_assessment(raw: dict, headlines: list[dict],
             any(not isinstance(k, str) or k not in index for k in ids) or
             len(set(ids)) != len(ids)):
             return unassessed("Event cites missing, duplicated, stale or invented news IDs.")
+        statuses = {k: _source_status(index[k]) for k in ids}
+        if all(v == "Development" for v in statuses.values()):
+            for k in ids:
+                developments[k] = index[k]["title"]
+            continue
+        if status in ("Reported disruption", "Resolving"):
+            ids = [k for k in ids if statuses[k] == "Reported disruption"]
+            if not ids:
+                rejected.append("Operational impact was not established in the cited excerpts.")
+                continue
+        else:
+            ids = [k for k in ids if statuses[k] != "Development"]
         publishers = {index[k]["source"].strip().casefold() for k in ids}
         if severity == "Severe" and (
             len(publishers) < 2 or status not in ("Reported disruption", "Resolving")
         ):
-            return unassessed(
-                "Severe requires operational disruption and two different publishers."
-            )
+            reason = ("Severe requires a reported or resolving disruption and two different publishers. "
+                      f"Received {status} with {len(publishers)} distinct publisher(s).")
+            rejected.append(reason)
+            continue
         if confidence == "High" and len(publishers) < 2:
-            return unassessed("High confidence requires two news publishers.")
+            rejected.append("High confidence requires two news publishers.")
+            continue
         limitation = event.get("limitations", "")
         if not isinstance(limitation, str):
             return unassessed("Invalid limitations text.")
         results.append({
-            "id": f"E{ordinal}", "title": title.strip(), "shock_types": categories,
+            "id": f"E{len(results) + 1}", "title": title.strip(), "shock_types": categories,
             "severity": severity, "status": status, "channels": channels,
             "confidence": confidence, "reason": reason.strip()[:700],
             "evidence_ids": ids,
@@ -126,10 +195,20 @@ def validate_assessment(raw: dict, headlines: list[dict],
                            "Reported claims have not been independently verified.",
             "method": "automated_news_classification",
         })
+    context = [{"id": k, "title": title} for k, title in developments.items()]
+    if context:
+        raw = {"summary": "Background developments are listed separately from supported shocks."}
+    if rejected:
+        # The model summary may repeat rejected claims. Keep only validated events.
+        if not results:
+            failure = unassessed("No shock proposals passed evidence checks. " + " ".join(dict.fromkeys(rejected)))
+            return {**failure, "developments": context}
+        raw = {"summary": f"Excluded {len(rejected)} proposed event(s). " + " ".join(dict.fromkeys(rejected))}
     if not isinstance(raw.get("summary", ""), str):
         return unassessed("Classifier summary was invalid.")
     return {
-        "status": "Assessed", "events": results,
+        "developments": context,
+        "status": "Partially assessed" if rejected else "Assessed", "events": results,
         "reason": (raw.get("summary", "").strip()[:500] or
                   ("No material disruption identified in this limited news sample."
                    if not results else "Review the event-by-event evidence.")),
@@ -184,7 +263,10 @@ Geopolitical/security; Trade/supply chain; Monetary/fiscal policy;
 Labor/economic activity; Public health/climate; Cyber/infrastructure; Other.
 Severity is per-event: Moderate (credible threat or uncertain disruption),
 Severe (reported ongoing material operational disruption with concrete effects
-and TWO distinct news publishers). Never infer Severe from rhetoric alone.
+and TWO distinct news publishers cited in evidence_ids for that event).
+Only Reported disruption or Resolving may be Severe. High confidence also
+requires two distinct cited publishers. Omit unsupported proposals.
+Never infer Severe from rhetoric alone.
 Status: Emerging threat, Reported disruption, Resolving, Unclear.
 Confidence: Low, Medium, High (evidence strength, NOT probability).
 Channels: Inflation; Economic growth; Employment; Credit availability;
@@ -193,13 +275,17 @@ Channels are POSSIBLE mechanisms, not established causal effects.
 Use only supplied article IDs, no fabricated sources, claims, dates, figures,
 probabilities or investment advice. If no material event is established,
 return events [] rather than claiming the world is safe.
-JSON only:
-{"events":[{"title":"short","shock_types":["Energy supply"],
-"severity":"Moderate","status":"Emerging threat",
-"channels":["Inflation"],"confidence":"Low",
-"reason":"reported facts and uncertainty","evidence_ids":["N1"],
-"limitations":"what is not independently established"}],
-"summary":"sample-limited overview"}
+Use Reported disruption only when the excerpt describes actual operational
+effects. A bill awaiting further votes is at most an emerging threat.
+A critique of monetary policy by an investor is not a policy change.
+Distinguish ongoing labor disparities from abrupt employment disruptions.
+Exclude routine procurement, commentary and sentiment unless a cited source
+describes a concrete disruption or a specific credible threat to operations.
+Return a JSON object with a summary of this sample and an events array.
+Each event needs title (under 140 characters), shock_types (array), severity,
+status, channels (array), confidence, evidence_ids (array of supplied news IDs),
+reason (attribute the claim and explain the mechanism) and limitations (identify
+the missing confirmation specific to this event). Write original text for each.
 """
 
 

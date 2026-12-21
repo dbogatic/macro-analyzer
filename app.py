@@ -13,6 +13,7 @@ from data.geopolitical_loader import fetch_geopolitical_snapshots
 from data.monitor_indicators import fetch_monitor_snapshots
 from data.news_intelligence import fetch_recent_news
 from llm.evidence_shock import (
+    us_transmission,
     SHOCK_TYPES, SEVERITIES, EVENT_STATUSES, TRANSMISSION_CHANNELS,
     apply_manual_override, classify_shock_evidence, unassessed,
 )
@@ -82,10 +83,10 @@ if settings.database_url and settings.report_history_access_token:
     )
 
 use_ai_report = st.sidebar.checkbox(
-    "AI-assisted narrative draft",
+    "AI-assisted analysis and planning questions",
     value=bool(settings.openai_api_key),
     disabled=not bool(settings.openai_api_key),
-    help="AI drafts require OPENAI_API_KEY. Deterministic source-indexed reports "
+    help="AI interprets current indicator pairs and selects planning questions. Source-indexed reports "
          "remain available without it.",
 )
 
@@ -115,7 +116,7 @@ st.divider()
 st.subheader("News intelligence")
 st.caption(
     "NewsAPI headlines are attributed reports, not independently fact-checked events. "
-    "Recent articles are filtered to the last seven days. Missing articles do not imply no risk."
+    "Articles from the last seven days are ranked by topic and keyword matches. Missing articles do not imply no risk."
 )
 news_refresh = st.button("Refresh news and reassess shock", disabled=not bool(settings.newsapi_key))
 if news_refresh:
@@ -166,6 +167,10 @@ else:
 st.write(f"**Automatic assessment status: {auto_assessment['status']}**")
 st.write(auto_assessment["reason"])
 st.caption(auto_assessment["limitations"])
+if auto_assessment.get("developments"):
+    st.markdown("**Background developments without a documented shock**")
+    for story in auto_assessment["developments"]:
+        st.text(f"{story['id']} · {story['title']}")
 events = auto_assessment.get("events", [])
 if events and headlines and settings.openai_api_key:
     with st.spinner("Screening source-linked policymaker constraints..."):
@@ -234,7 +239,7 @@ if mode == "Manual override":
         )
 
 st.divider()
-st.subheader("Constraint Analysis — Geopolitical Alpha-inspired")
+st.subheader("Event evidence and policy constraints")
 st.caption(
     "Separate policy-response screen. Political, economic, financial, "
     "geopolitical, constitutional/legal, and time constraints are based on "
@@ -262,6 +267,7 @@ for event in effective_assessment.get("events", []):
             "Potential (not confirmed) economic channels: " +
             (", ".join(event["channels"]) or "Unassessed")
         )
+        st.caption("U.S. transmission checks · " + us_transmission(event))
         st.caption(event["limitations"])
         for source in event.get("evidence", []):
             st.markdown(

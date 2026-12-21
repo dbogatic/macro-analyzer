@@ -18,13 +18,15 @@ NOW = datetime(2026, 12, 16, 18, tzinfo=timezone.utc)
 def fixture():
     raw = [
         {
-            "title": "Government considering export controls",
+            "title": "Government officials considering export restrictions",
+            "description": "The reported implementation schedule is unresolved.",
             "source": {"name": "Publisher A"},
             "publishedAt": "2026-12-16T16:00:00Z",
             "url": "https://news.example.com/a",
         },
         {
             "title": "Industry warns of costs",
+            "description": "Reported industry opposition to the proposal.",
             "source": {"name": "Publisher B"},
             "publishedAt": "2026-12-16T15:00:00Z",
             "url": "https://news.example.com/b",
@@ -159,3 +161,44 @@ def test_repeated_event_id_is_not_admitted():
         {"items": [item, item]}, events, news, now=NOW
     )
     assert result["items"][0]["status"] == "Unassessed"
+
+
+def test_template_actor_is_not_a_documented_policy_decision():
+    events, news = fixture()
+    raw = valid_raw()
+    raw["items"][0]["actor"] = "reported actor"
+    screen = validate_constraint_analysis(raw, events, news, now=NOW)
+    assert screen["items"][0]["status"] == "Unassessed"
+
+
+def test_concern_is_not_a_policy_action():
+    events, news = fixture()
+    raw = valid_raw()
+    raw["items"][0]["proposed_action"] = "Concerns over military equipment effectiveness"
+    screen = validate_constraint_analysis(raw, events, news, now=NOW)
+    assert screen["items"][0]["status"] == "Unassessed"
+
+
+def test_decision_requires_source_wording_even_with_valid_reference():
+    for text in ["Industry discusses possible export restrictions",
+                 "Government officials are not considering export restrictions"]:
+        events, news = fixture()
+        news[0]["title"] = text
+        screen = validate_constraint_analysis(valid_raw(), events, news, now=NOW)
+        assert screen["items"][0]["status"] == "Unassessed"
+
+
+def test_report_six_market_effect_and_bill_contents_are_not_policy_constraints():
+    for category, statement in [
+        ("Political", "The approval of chip export control bills could disrupt supply chains."),
+        ("Geopolitical", "The bill includes language from the Chip Security Act."),
+        ("Political", "Opposition could delay the vote."),
+    ]:
+        events, news = fixture()
+        raw = valid_raw()
+        constraint = raw["items"][0]["constraints"][0]
+        constraint.update(category=category, statement=statement)
+        if "Opposition" not in statement:
+            news[1]["description"] = statement
+        result = validate_constraint_analysis(raw, events, news, now=NOW)
+        assert result["items"][0]["status"] == "Unassessed"

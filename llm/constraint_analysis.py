@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import re
 
 from openai import OpenAI
 from config.settings import settings
@@ -47,6 +48,51 @@ def _source_links(ids: list[str], index: dict) -> list[dict]:
         {key: index[i][key] for key in ("id", "title", "source", "published", "url")}
         for i in ids
     ]
+
+
+_DECISION = re.compile(
+    r"\b(?:approv(?:e[ds]?|ing)|pass(?:ed|es)?|propos(?:e[ds]?|ing)|"
+    r"consider(?:s|ed|ing)?|restrict(?:s|ed|ing)?|ban(?:s|ned|ning)?|"
+    r"impos(?:e[ds]?|ing)|vote[ds]?|reject(?:s|ed)?|sign(?:s|ed)?|"
+    r"adopt(?:s|ed)?|announc(?:e[ds]?|ing)|raise[ds]?|cut[s]?|"
+    r"delay(?:s|ed)?|suspend(?:s|ed)?|enact(?:s|ed)?|veto(?:es|ed)?)\b", re.I
+)
+
+
+def _documented_decision(actor, action, article):
+    """Require source wording within the same excerpt, not just a valid news ID."""
+    actor, action = (" ".join(v.casefold().split()) for v in (actor, action))
+    if len(actor) < 2 or len(action.split()) < 2 or not _DECISION.search(action):
+        return False
+    for field in ("title", "description"):
+        text = " ".join((article.get(field) or "").casefold().split())
+        match = re.search(r"\b" + re.escape(actor) + r"\b([^.!?]{0,60}?)\b" + re.escape(action) + r"\b", text)
+        if match and not re.search(r"\b(?:not|never|denies|denied|no|against)\b", match[1] + action):
+            return True
+    return False
+
+
+# Require an observable policy dependency in the quoted source language.
+_CONSTRAINT_SIGNALS = {
+    "Political": r"opposition|backing|majority|votes? needed|requires? approval|veto|coalition|support for",
+    "Economic": r"costs?|affordability|capacity|shortage|resources|trade[- ]off",
+    "Financial": r"funding|financing|budget|borrowing|liquidity|appropriations?",
+    "Geopolitical": r"allies|allied|treaty|retaliation|sanctions?|diplomatic|foreign pressure",
+    "Constitutional/legal": r"court|injunction|authority|constitution|statutory|jurisdiction|lawsuit",
+    "Time": r"deadline|schedule|timing|delay|expiration|expires|time limit",
+}
+
+
+def _supported_constraint(statement, category, sources):
+    excerpt = " ".join(statement.casefold().split()).strip(" .")
+    if not 3 <= len(excerpt.split()) <= 35:
+        return False
+    if not re.search(r"\b(?:" + _CONSTRAINT_SIGNALS[category] + r")\b", excerpt):
+        return False
+    return any(
+        excerpt in " ".join((source.get(field) or "").casefold().split())
+        for source in sources for field in ("title", "description")
+    )
 
 
 def validate_constraint_analysis(raw: dict, events: list[dict],
@@ -88,7 +134,13 @@ def validate_constraint_analysis(raw: dict, events: list[dict],
         actor, action = item.get("actor"), item.get("proposed_action")
         support = item.get("action_evidence_ids")
         if (not isinstance(actor, str) or not actor.strip() or
+            actor.strip().casefold() in {"reported actor", "unknown", "unspecified", "n/a"} or
             not isinstance(action, str) or not action.strip() or
+            action.strip().casefold() == "described action" or
+            action.strip().casefold().startswith((
+                "concern about ", "concerns about ", "concerns over ",
+                "concern over ", "criticism of ", "debate over ", "uncertainty about ",
+            )) or
             not isinstance(support, list) or not support or
             any(not isinstance(i, str) or i not in index for i in support)):
             results.append(_unassessed(eid, "Decision actor/action lacks linked evidence."))
@@ -97,6 +149,10 @@ def validate_constraint_analysis(raw: dict, events: list[dict],
         # another, unrelated news story.
         if not set(support).issubset(set(event.get("evidence_ids", []))):
             results.append(_unassessed(eid, "Actor/action source does not link to this event."))
+            continue
+
+        if not any(_documented_decision(actor, action, index[k]) for k in support):
+            results.append(_unassessed(eid, "The cited excerpts do not document this actor and action together."))
             continue
 
         constraints = item.get("constraints")
@@ -117,6 +173,7 @@ def validate_constraint_analysis(raw: dict, events: list[dict],
                 effect not in CONSTRAINT_EFFECTS or
                 strength not in CONSTRAINT_STRENGTHS or
                 not isinstance(statement, str) or not statement.strip() or
+                statement.strip().casefold() == "sourced observation" or
                 not isinstance(evidence_ids, list) or not evidence_ids or
                 len(evidence_ids) > 6 or len(set(evidence_ids)) != len(evidence_ids) or
                 any(not isinstance(i, str) or i not in index for i in evidence_ids)):
@@ -125,6 +182,9 @@ def validate_constraint_analysis(raw: dict, events: list[dict],
             # Do not use an article about a different event as standalone proof.
             if not set(evidence_ids).issubset(set(event.get("evidence_ids", []))):
                 error = "Constraint evidence does not belong to this event."
+                break
+            if not _supported_constraint(statement, category, [index[i] for i in evidence_ids]):
+                error = "The cited excerpts do not establish the proposed policy constraint."
                 break
             parsed.append({
                 "id": f"{eid}-C{j}", "category": category,
@@ -189,6 +249,10 @@ a policy decision are typically NOT applicable; do not force the framework.
 If applicable true, cite article IDs from that event to support actor/action
 and EACH constraint. No source ID => no factual constraint.
 
+For each statement copy a short verbatim excerpt (three to thirty-five words)
+from a cited title or description documenting a practical barrier or enabling
+condition for the actor. An anticipated market impact, list of bill provisions,
+or description of the proposal alone is insufficient. Omit unsupported items.
 Categories: Political; Economic; Financial; Geopolitical;
 Constitutional/legal; Time (time is an OVERLAY).
 Effects: Limits, Enables, Unclear.
@@ -198,14 +262,17 @@ Include counterevidence article IDs if present, conditional outcomes
 described with IF/THEN, and observable monitoring triggers.
 Do not assume legislators' motives, legal holdings, support levels, economic
 effects, or dates. Distinguish preferences from material constraints.
-Return JSON only:
-{"items":[{"event_id":"E1","applicable":true,"actor":"reported actor",
-"proposed_action":"described action","action_evidence_ids":["N1"],
-"constraints":[{"category":"Political","effect":"Limits",
-"strength":"Uncertain","statement":"sourced observation",
-"evidence_ids":["N1"]}],
-"counterevidence_ids":[],"conditional_outcomes":["If ... then ..."],
-"monitoring_triggers":["Observe ..."]}]}
+Concerns, opinions, criticism and problem descriptions are not policy actions.
+Copy actor and proposed_action verbatim from the same headline or description,
+in source order. Start the action with the decision verb. If no such text exists
+set applicable false. Do not upgrade proposals to enacted measures.
+A social or economic problem alone does not document a policy decision.
+Never infer an actor or proposed intervention from a desired outcome.
+Return JSON with an items array. Each item requires event_id and applicable
+(boolean). If applicable include actor, proposed_action, action_evidence_ids,
+constraints (array of category, effect, strength, statement and evidence_ids),
+counterevidence_ids, conditional_outcomes and monitoring_triggers. All ID lists,
+outcomes and triggers are arrays of strings. Use no placeholders.
 Include all event IDs, maximum six constraints per event. An empty constraint
 array means there was insufficient direct evidence and will be Unassessed.
 """

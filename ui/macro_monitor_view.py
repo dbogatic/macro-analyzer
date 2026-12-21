@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 
@@ -67,9 +68,9 @@ def render_monitor(items: list[dict]) -> None:
             "Latest value": _format_number(item["value"], item["unit"]),
             "3-month change": _format_change(item["change_3m"], item["unit"]),
             "12-month change": _format_change(item["change_12m"], item["unit"]),
-            "Status": item["status"],
+            "Status": {"stale": "⚠ Stale", "unavailable": "✕ Unavailable"}.get(item["status"], "Available"),
         })
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, height=38 + 35 * len(rows))
 
     st.caption(
         "Changes are differences in series units: percentage-point changes for "
@@ -106,7 +107,11 @@ def render_monitor(items: list[dict]) -> None:
                     if len(chart) >= 2:
                         frame = pd.DataFrame(chart)
                         frame["date"] = pd.to_datetime(frame["date"])
-                        st.line_chart(frame.set_index("date")["value"], height=190)
+                        fig = px.line(frame, x="date", y="value", height=235)
+                        fig.update_xaxes(tickformat="%b %Y", title=None, nticks=7)
+                        fig.update_yaxes(title=item["unit"])
+                        fig.update_layout(margin=dict(l=10, r=10, t=10, b=10))
+                        st.plotly_chart(fig, key=f"monitor_{item['series_id']}")
                     else:
                         st.info("Historical chart unavailable for this indicator.")
 

@@ -1,4 +1,5 @@
 """News and report contracts — all synthetic, no external credentials required."""
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -61,7 +62,7 @@ def test_news_fetch_filters_7_days_and_supports_keywords():
         def get_everything(self, **kwargs):
             self.params = kwargs
             return {"status": "ok", "articles": [
-                _raw("Today", "Publisher A"),
+                _raw("Hormuz update today", "Publisher A"),
                 _raw("Old", "Publisher B", "2026-12-01T12:00:00Z"),
             ]}
     client = FakeClient()
@@ -206,15 +207,16 @@ def test_short_long_source_linked_reports_and_constraints():
     from llm.constraint_analysis import validate_constraint_analysis
     headlines = _headlines()
     assessment = validate_assessment(_valid_assessment(), headlines, now=NOW)
+    headlines[0]["description"] = "Energy ministry proposes export restrictions due to domestic costs."
     raw_constraints = {
         "items": [{
             "event_id": "E1", "applicable": True,
-            "actor": "Reported policymakers", "proposed_action": "Restrict exports",
+            "actor": "Energy ministry", "proposed_action": "proposes export restrictions",
             "action_evidence_ids": ["N1"],
             "constraints": [{
                 "category": "Economic", "effect": "Limits",
                 "strength": "Uncertain",
-                "statement": "Domestic cost concerns are reported.",
+                "statement": "due to domestic costs",
                 "evidence_ids": ["N1"],
             }],
             "counterevidence_ids": ["N2"],
@@ -271,3 +273,173 @@ def test_ai_failure_returns_deterministic_source_linked_fallback():
     assert method == "deterministic_fallback"
     assert "Automated narrative unavailable" in report
     assert "https://fred.stlouisfed.org/series/DCOILWTICO" in report
+
+
+def test_news_ranking_precedes_limit_and_deduplicates_titles():
+    articles = [
+        _raw("Movie box office", "A"), _raw("Holiday gift guide", "B"),
+        _raw("Oil supply disruption", "C"), _raw("Oil supply disruption!", "D"),
+        _raw("Canal closure", "E"), _raw("Interest rates rise", "F"),
+    ]
+    client = SimpleNamespace(get_everything=lambda **kw: {"status": "ok", "articles": articles})
+    result = fetch_recent_news("fake", now=NOW, client=client, keywords=["Canal"], limit=3)
+    assert [(r["id"], r["title"]) for r in result] == [
+        ("N1", "Canal closure"), ("N2", "Oil supply disruption"), ("N3", "Interest rates rise"),
+    ]
+
+
+def test_classifier_rejects_copied_prompt_text():
+    for field, placeholder in [
+        ("summary", "sample-limited overview"),
+        ("reason", "reported facts and uncertainty"),
+        ("limitations", "what is not independently established"),
+    ]:
+        raw = _valid_assessment()
+        target = raw if field == "summary" else raw["events"][0]
+        target[field] = placeholder
+        assert validate_assessment(raw, _headlines(), now=NOW)["status"] == "Unassessed"
+
+
+def _report_example():
+    indicators = [
+        dict(_indicators()[0], series_id="RECRISKUSP50", group="Recession nowcast",
+             label="Published nowcast", value=0.0565, unit="%", change_3m=-0.0242,
+             change_12m=-1.79, notes="", source_url="https://example.org/nowcast"),
+        dict(_indicators()[0], series_id="DCOILWTICO", group="Energy"),
+        dict(_indicators()[0], series_id="UNRATE", group="Labor market",
+             label="Unemployment rate", unit="%", value=4.0, change_3m=-0.1),
+    ]
+    news = _headlines()
+    return build_monitor_evidence(
+        indicators, news, validate_assessment(_valid_assessment(), news, now=NOW), now=NOW,
+    )
+
+
+def _response(text):
+    return SimpleNamespace(responses=SimpleNamespace(create=lambda **kw: SimpleNamespace(output_text=text)))
+
+
+def test_ai_cannot_replace_observations_events_or_sources():
+    questions = ["fuel", "reserves"]
+    for mode, count in [("short", 1), ("long", 2)]:
+        client = _response(json.dumps({"questions": questions[:count]}))
+        report, method = create_monitor_report(_report_example(), mode=mode, client=client)
+        assert method == "ai_draft"
+        assert "commuting costs? [D2] [D3]" in report
+        assert ("loss of income? [D1] [D3]" in report) == (mode == "long")
+        assert "0.06%" in report and "-0.02 percentage points" in report
+        assert "5.65%" not in report and r"\n" not in report
+        assert "### E1" in report and "**N1**" in report and "**N2**" not in report
+        assert "2026-12-16T18:00:00+00:00" in report
+        assert "### Energy" in report if mode == "long" else "| Indicator |" in report
+
+
+def test_invalid_ai_output_falls_back_with_correct_units():
+    for text in [
+        "The current published recession probability is 5.65%, down 2.42% [D1].",
+        '{"questions":[{"ids":["D1","D2"],"question":"If RECRISKUSP50 is 5.65%, will DCOILWTICO rise?"}]}',
+        '{"questions":[{"ids":["D1","E1"],"question":"If RECRISKUSP50 and E1 rise, what changes?"}]}',
+    ]:
+        report, method = create_monitor_report(_report_example(), mode="short", client=_response(text))
+        assert method == "deterministic_fallback"
+        assert "0.06%" in report and "5.65%" not in report and r"\n" not in report
+
+
+def test_unsupported_severe_does_not_suppress_supported_event():
+    raw = _valid_assessment(summary="Unsupported severe claim", events=[
+        _raw_event(title="Excluded proposal", severity="Severe"),
+        _raw_event(title="Supported report", evidence_ids=["N2"]),
+    ])
+    result = validate_assessment(raw, _headlines(), now=NOW)
+    assert result["status"] == "Partially assessed"
+    assert [(e["id"], e["title"]) for e in result["events"]] == [("E1", "Supported report")]
+    assert "Unsupported severe claim" not in result["reason"]
+    assert "two different publishers" in result["reason"]
+
+
+def test_planning_diagnostics_do_not_echo_provider_output():
+    for response, reason in [
+        ("private data", "malformed planning questions"),
+        ('{"questions":[]}', "Missing monitoring questions"),
+    ]:
+        report, method = create_monitor_report(_report_example(), mode="short", client=_response(response))
+        assert method == "deterministic_fallback"
+        assert reason in report and "private data" not in report
+
+
+def test_long_report_distinguishes_levels_from_changes_and_excludes_stale_data():
+    rows = [
+        dict(_indicators()[0], series_id=code, value=value, change_3m=delta)
+        for code, value, delta in [
+            ("NFCI", -0.43, 0.10), ("DCOILWTICO", 77.73, -29.29),
+            ("DCOILBRENTEU", 83.33, -47.47), ("GASREGW", 3.39, -0.93),
+        ]
+    ]
+    evidence = build_monitor_evidence(rows, [], unassessed("No news"), now=NOW)
+    report = deterministic_report(evidence, "long")
+    assert "looser than their historical average. [D1]" in report
+    assert "more than a year ago. [D2] [D3] [D4]" in report
+    evidence["indicators"][0]["value"] = 0.1
+    evidence["indicators"][2]["status"] = "stale"
+    assert "How the signals fit together" not in deterministic_report(evidence, "long")
+
+
+def test_report_five_triage_keeps_background_out_of_shock_list():
+    news = normalize_headlines([
+        _raw("Long-term unemployment rises among Black women", "A"),
+        _raw("Senate approves chip export control bills, sends to House", "B"),
+        _raw("Concerns about Taiwan military equipment", "C"),
+    ], now=NOW)
+    raw = _valid_assessment(events=[
+        _raw_event(title=h["title"], evidence_ids=[h["id"]],
+                   shock_types=["Trade/supply chain"], channels=["Trade/production"])
+        for h in news
+    ])
+    result = validate_assessment(raw, news, now=NOW)
+    assert [e["evidence_ids"] for e in result["events"]] == [["N2"]]
+    assert [d["id"] for d in result["developments"]] == ["N1", "N3"]
+    report = deterministic_report(build_monitor_evidence([], news, result, now=NOW), "long")
+    assert "### Background developments" in report and "### E2" not in report
+    assert "Check U.S. import lead times" in report
+    for ref in ("N1", "N2", "N3"):
+        assert f"**{ref}**" in report
+
+
+def test_opinion_and_stock_picks_filtered_even_with_keywords():
+    items = [_raw(t, "A") for t in (
+        "Opinion: Why oil prices could rise", "Oil stocks to buy", "Oil refinery shutdown",
+    )]
+    client = SimpleNamespace(get_everything=lambda **kw: {"status": "ok", "articles": items})
+    news = fetch_recent_news("fake", client=client, keywords=["oil"], now=NOW)
+    assert [h["title"] for h in news] == ["Oil refinery shutdown"]
+
+
+def test_hypothetical_closure_cannot_establish_disruption():
+    news = normalize_headlines([_raw("Possible port closure", "A")], now=NOW)
+    raw = _valid_assessment(events=[_raw_event(status="Reported disruption")])
+    assert validate_assessment(raw, news, now=NOW)["events"] == []
+
+
+def test_interpretations_are_individually_screened_and_cited():
+    note = "Fuel costs could strain cash flow if employment weakens."
+    payload = {"questions": ["fuel", "reserves"],
+               "interpretations": [note, "A decline of 5.65% could happen [D999]."]}
+    report, method = create_monitor_report(
+        _report_example(), mode="long", client=_response(json.dumps(payload)),
+    )
+    assert method == "ai_draft"
+    assert note + " [D2] [D3]" in report
+    assert "5.65%" not in report and "D999" not in report
+    assert "loss of income? [D1] [D3]" in report
+
+
+def test_unemployment_rate_cannot_support_a_claims_interpretation():
+    payload = {"questions": ["reserves"], "interpretations": [
+        "Household budgets may come under pressure if new claims for unemployment rise."
+    ]}
+    report, method = create_monitor_report(
+        _report_example(), mode="short", client=_response(json.dumps(payload)),
+    )
+    assert method == "ai_draft"
+    assert "new claims for unemployment" not in report
+    assert "loss of income? [D1] [D3]" in report
