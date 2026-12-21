@@ -1,12 +1,126 @@
-# Macro Analyzer — Methodology and User Guide
+# Macro Analyzer
 
-Macro Analyzer is a Streamlit research application that brings together published U.S. economic and financial indicators, energy and geopolitical context, source-attributed recent news, event-level Macro Shock Intelligence, constraint analysis and source-linked research reports. Optional PostgreSQL storage preserves the generated report and its contemporaneous evidence snapshot.
+Macro Analyzer is a Streamlit research dashboard for tracking U.S. economic conditions and assessing how reported disruptions could affect households and businesses. Compare **15 indicators**, review recent news alongside its sources, and download a short or long Markdown report. An optional PostgreSQL archive preserves each saved report and the evidence available when it was prepared.
 
-**The distinction at the center of this methodology:** the application displays individual economic signals and assigns **Moderate or Severe severity to individual reported shocks**, but it **does not calculate a single overall U.S. macro-risk level, an aggregate score or a proprietary recession probability**. A severe regional event may have limited U.S. macroeconomic relevance; an event's severity is not its likelihood, economic importance, or financial-planning impact.
+[Quick start](#quick-start) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing)
 
-The displayed [`RECRISKUSP50`](https://fred.stlouisfed.org/series/RECRISKUSP50) value is a **published third-party nowcast of whether the economy is currently in recession**, not a probability the application estimates for a recession starting over the next 6–12 months.
+## Quick start
 
-## 1. Methodology and evidence hierarchy
+Use Python 3.11 or later and a FRED API key. Run these commands from the repository root.
+
+**Windows PowerShell**
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+**macOS or Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+test -f .env || cp .env.example .env
+```
+
+If you already use a Conda environment, activate it in place of creating a virtual environment. Install the dependencies and keep your existing `.env` file.
+
+Edit `.env` in the project root. Replace the FRED placeholder and **clear unused optional values**, including the sample API keys in [`.env.example`](.env.example). Keep real credentials out of Git.
+
+| Variable | When to set it |
+| --- | --- |
+| `FRED_API_KEY` | Required to open the monitor and load the economic series. |
+| `NEWSAPI_KEY` | Enables the recent headline feed. |
+| `OPENAI_API_KEY` | Enables AI-assisted planning analysis. With news access, it also enables event classification and policy screening. |
+| `DATABASE_URL` | PostgreSQL connection URL for optional report history. |
+| `REPORT_HISTORY_ACCESS_TOKEN` | Shared archive password. Set it together with `DATABASE_URL`. |
+
+```bash
+python -m streamlit run app.py
+```
+
+Open the URL printed in the terminal, typically [localhost:8501](http://localhost:8501). Restart Streamlit after changing environment settings.
+
+### Your first report
+
+1. Review the counts of **available**, **stale** and **unavailable** sources. Open an indicator tab to check the observation date, chart and original source.
+2. Optionally enter up to three comma-separated news keywords. Use **Refresh news and reassess shock** to update the sample. News and assessment results are cached for 30 minutes. **Refresh indicator data** reloads the indicators, which are cached for six hours.
+3. Review the event evidence. Choose **Automatic** or **Manual override**. A manual judgment requires a written rationale, and the app leaves its policy constraints unassessed.
+4. Choose a report length. To keep a permanent copy in PostgreSQL, [unlock the archive](#postgresql-archive) before generating.
+5. Click **Generate report**, then **Download Markdown report**. Refreshing the dashboard does not regenerate an existing report. Generate again to include changed data or judgments.
+
+| Mode | Contents |
+| --- | --- |
+| **Short** | Executive summary, compact indicator table, event evidence and selected constraints. |
+| **Long** | Detailed observations, three- and twelve-month changes, source notes, supported cross-indicator comparisons, uncertainties and monitoring checks. |
+
+## News and reports
+
+The news screen ranks up to 100 English-language candidates from the last seven days by keyword and topic matches. It retains up to 12 after filtering common promotions, labeled opinion pieces and duplicate URLs or titles. Coverage can be incomplete, and several outlets may repeat a single wire story.
+
+| Report label | How to read it |
+| --- | --- |
+| Background development | The excerpt provides context but lacks a clear disruption or threat signal. |
+| Emerging threat | A possible disruption warrants monitoring. For example, proposed export restrictions may still require a vote. |
+| Reported disruption | A source describes an operational effect. Independent confirmation may still be missing. |
+| Partially assessed | Some proposed events failed evidence checks. The report retains qualifying events. |
+| Unassessed | The evidence or service needed for an assessment was unavailable or insufficient. Risk remains unknown. |
+
+The classifier proposes up to five events, each with up to three types. **Moderate** covers credible threats or uncertain disruptions. **Severe** requires a reported or resolving operational disruption and at least two distinct publishers. Evidence confidence, event status and severity are separate judgments. Severity applies to the individual event. The monitor produces no aggregate risk score or proprietary recession forecast.
+
+### Policy constraints and U.S. effects
+
+For each supported event the app suggests U.S. transmission checks, such as import lead times or factory output. A possible economic consequence alone does not establish a barrier to a policy decision.
+
+The experimental policy screen looks for an actor and decision in the same cited title or description. It checks excerpts for political, economic, financial, geopolitical, constitutional or legal constraints, plus timing. Each accepted constraint has a proposed effect and strength. Literal wording checks can miss paraphrases or accept misleading matches. Review the underlying documents before drawing conclusions about legal force. This is an independent educational adaptation inspired by Marko Papic’s *Geopolitical Alpha* ([background interview](https://rpc.cfainstitute.org/blogs/enterprising-investor/2020/marko-papic-geopolitical-forecasting-in-volatile-times)).
+
+### Reading an AI-assisted report
+
+- `D` references identify indicator observations, `N` references identify news articles, and `E` labels identify events within a report. Follow the links in the source index to review the evidence.
+- Python formats the economic figures and attaches references to indicator pairs. The **AI-assisted analysis and planning questions** option lets the model select questions and draft hypothetical scenarios. Check the reasoning against the cited series. The model has no household balance sheet or income history.
+- Disabling that option still allows automatic news and policy screening when the relevant keys are configured. These steps send article excerpts and selected evidence to OpenAI. Leave `OPENAI_API_KEY` empty to use the monitor without OpenAI calls.
+- If an AI request fails, the monitor can still produce a deterministic report. An empty news sample provides no assurance that risks are absent.
+
+## PostgreSQL archive
+
+The dashboard and Markdown downloads work without a database. To enable history, create a PostgreSQL database and set both values in your local `.env` or deployment secrets. Replace every placeholder, including the port if your instance uses a different one.
+
+```dotenv
+DATABASE_URL=postgresql://db_user:db_password@localhost:5432/database_name
+REPORT_HISTORY_ACCESS_TOKEN=replace_with_a_long_random_secret
+```
+
+Generate a private token locally with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. This token is separate from the database password. Everyone with the shared token can read the same history. Keep it private and avoid storing confidential client data.
+
+### Save and reopen a report
+
+1. Restart Streamlit and enter the configured token in **Private report archive access token** in the sidebar.
+2. Click **Generate report**. Confirm **Saved to PostgreSQL** and an **Archived report ID**. A successful download alone does not confirm a database write.
+3. In **Saved research report history**, click **Load saved reports**, select one of the latest 50 entries, then click **Open archived report**. Expand **Archived evidence and provenance** to inspect the saved JSON.
+
+Each authorized generation appends a new UUID, Markdown, evidence snapshot, timestamps, mode, method, versions and SHA-256 checksums. Retrieval checks both hashes. A database error leaves the generated report available for download in that session.
+
+### Verify in pgAdmin
+
+Connect to the host, port and database in `DATABASE_URL`. Open **Schemas → public → Tables** for a default schema configuration and refresh **Tables** after the first authorized access. In the Query Tool, run the following read-only checks.
+
+```sql
+SELECT current_database(), current_schema(), inet_server_port();
+
+SELECT report_id, created_at_utc, report_mode, report_method
+FROM research_reports
+ORDER BY created_at_utc DESC
+LIMIT 10;
+```
+
+If the table is missing, verify the connection and schema, then check the save status in Streamlit. The archive uses `research_reports` independently of the legacy forecast tables. The app initializes the table, index, trigger function and update/delete guard on first use of each store instance. Its database role needs permissions to create and maintain those objects and to select and insert records. Restrict network access and arrange backups separately.
+
+## Methodology and evidence hierarchy
+
+The published [RECRISKUSP50](https://fred.stlouisfed.org/series/RECRISKUSP50) nowcast estimates whether the U.S. is currently in recession. It does not estimate the chance of a recession starting in the next six or twelve months.
 
 ```text
 Published indicator observations                   Recent source-linked news
@@ -52,7 +166,7 @@ The application deliberately separates **four questions**:
 
 **Corroboration is not vote-counting:** unemployment and the Sahm indicator share labor information; high-yield spreads and NFCI can reflect overlapping financial conditions. A group of correlated series is not a collection of statistically independent signals. Mixed or conflicting observations are research questions, not inputs to an undocumented scoring formula.
 
-## 2. Indicator reference and economic significance
+## Indicator reference
 
 The active dashboard includes **13 FRED-distributed series** and **two optional researcher-hosted geopolitical indices**. FRED is the distributor, not necessarily the originator. Each source's definition, observation frequency and measured unit matter.
 
@@ -118,174 +232,18 @@ The calculation contract is implemented in [`data/monitor_indicators.py`](data/m
 - **Missing data:** each source is fetched independently; unavailable or stale values are labeled. The indicator collector requests approximately 32 months of observations, cleans/deduplicates the data and excludes future dates.
 - **Historical reliability:** FRED and researcher-hosted series may be revised. A current download with historical observation dates is **not** a real-time vintage dataset; archived reports preserve what the application supplied when a report was generated, but do not themselves recreate a complete historical release-vintage database.
 
-### Key source-definition distinctions:
+## Testing
 
-- **RECRISKUSP50 is a nowcast, not a 6- or 12-month recession forecast.** Its methodology comes from external researchers, not the Federal Reserve. It is displayed as published; the application never calculates an alternative probability.
-- **SAHMREALTIME is a recession-onset detection indicator, not a probability.** The conventional signal threshold is 0.50 percentage points; its readings are shown without converting them to a custom risk score.
-- **NFCI, yield spreads, credit spreads, unemployment, and industrial production are indicators, not predictions.** Users interpret them together; the app does not synthesize a probability.
-- **Historical FRED data may be revised.** The displayed observation date is not a reconstructed release timestamp or historical vintage. Dates differ by source frequency; stale/missing data are explicitly flagged.
-- **Claims comparisons** use 13 and 52 weeks; other indicators use approximately 3- and 12-month comparisons (with frequency-specific alignment). The application reports **differences** in original displayed series units, not expected changes.
-
-## 3. Macro Shock Intelligence, constraint analysis and reports
-
-The main application uses published macro/energy indicators, a bounded seven-day
-NewsAPI sample, and optional OpenAI-assisted research screening. These are
-**source-linked interpretations**, not predictions, independent fact verification
-or an independent fact-checking service.
-
-**Event-level shock intelligence**
-
-- Classifies up to five distinct events, each with up to three types: energy supply,
-  financial system, geopolitical/security, trade/supply chain, monetary/fiscal policy,
-  labor/economic activity, public health/climate, cyber/infrastructure, or other.
-- Severity is **Moderate** (credible threat or uncertain disruption) or **Severe**
-  (reported material operational disruption; at least two distinct publishers and
-  reported/resolving event status required). **Unassessed** applies when screening
-  is unavailable; no events in a sample is not proof of no real-world risk.
-- Event status is emerging threat, reported disruption, resolving, or unclear.
-  Qualitative evidence confidence is Low/Medium/High; potential transmission
-  channels cover inflation, growth, employment, credit, liquidity, production,
-  rates, and fiscal conditions. These are separate from severity. They are not
-  probabilities or demonstrated causal effects.
-- News comes from a filtered seven-day sample with original publisher, publication
-  date, and article URL. Cited IDs must match eligible articles. NewsAPI and OpenAI
-  outages surface as **Unassessed**, not as zero risk.
-- Prices and published macroeconomic observations are **context only**; the
-  application does not infer geopolitical causality from oil prices, yield spreads
-  or labor-market movements.
-
-**Papic-inspired Constraint Analysis (experimental)**
-
-- A separate policymaker-response screen for each identified event. It checks
-  **political, economic, financial, geopolitical, constitutional/legal, and time**
-  constraints. Time functions as an additional overlay.
-- Identifies an actor and proposed action only when a cited news article supports
-  the report. Each proposed constraint requires citations from the associated
-  event, with an explicit **Limits / Enables / Unclear** effect and
-  **Material but nonbinding / Uncertain** strength. Headlines alone cannot establish
-  that a legal restriction is actually binding.
-- Records available counterevidence, conditional IF/THEN interpretations, and
-  observable monitoring triggers. Natural disasters without an identifiable
-  policymaker decision can be marked **Not applicable**. Missing evidence is
-  **Unassessed**, not a fabricated legal, geopolitical or financial conclusion.
-- The screen is an independent educational adaptation *informed by*
-  Marko Papic's *Geopolitical Alpha*, not a reproduction of proprietary analysis,
-  an endorsement, or a validated predictive method.
-  Background: [CFA Institute interview](https://rpc.cfainstitute.org/blogs/enterprising-investor/2020/marko-papic-geopolitical-forecasting-in-volatile-times).
-- The current news-only source sample **cannot independently validate** the
-  legal force of constraints or the accuracy of policy assertions. Primary
-  government, regulatory, and institutional documentation should be reviewed
-  before client-facing claims.
-
-**Manual review and reporting**
-
-- The user can override a selected event or add an event with a written rationale;
-  this changes the report only and is labeled **manual override**. Existing
-  automated events are preserved. Automatically screened constraints are not
-  asserted as verified for a manually changed event.
-- **Short** and **Long** deterministic source-indexed Markdown reports include
-  each event and, where supported, its linked constraints. Long reports add
-  conditional outcomes, monitoring triggers, interpretation controls and neutral
-  financial-planning considerations. Python renders observations, changes, dates
-  and citations in both modes. The optional AI step selects predefined conditional planning
-  questions about pairs of current indicators and drafts qualitative interpretations.
-  Python adds citations for each pair. The prose filter rejects digits, links and
-  citation markup. It cannot verify the meaning of a claim. Review interpretations
-  against the cited series before use. Invalid selections or a provider
-  failure leaves the deterministic report available. Event classification
-  and policy screening are separate AI steps and still require human review.
-- Explicitly labeled opinion pieces and common promotional headlines are excluded.
-  A keyword screen separates background developments from possible threats and
-  reported operational disruptions in proposed events. It can miss paraphrases
-  and cannot independently confirm an incident. U.S. transmission checks describe
-  evidence to look for. Policy screening requires the named actor and decision
-  wording in the same cited title or description. Each constraint requires a
-  short source excerpt containing a category-specific term. This conservative
-  filter can miss synonyms and cannot establish that an interpretation is correct. Missing wording can leave an
-  actual decision unassessed.
-- The news screen ranks up to 100 recent candidates by extra keywords and
-  macro terms in titles and descriptions. It keeps up to 12 matched items
-  after URL and normalized title deduplication. This can miss relevant news.
-  The report bibliography includes news linked to events or policy screens.
-- No custom recession forecasts, macro shock probabilities, aggregate risk scores,
-  scenario weights, or portfolio instructions are calculated.
-
-## 4. Optional PostgreSQL research report archive
-
-The monitor works without PostgreSQL. When configured and privately unlocked,
-**Generate report** also appends the rendered Markdown and its **structured
-evidence snapshot** to the separate `research_reports` table. A new UUID,
-UTC creation/preparation timestamps, Short/Long mode, deterministic/AI draft
-generation method, methodology/schema versions and SHA-256 integrity hashes
-accompany each record. The archive does **not** modify or delete existing
-forecast-history tables.
-
-**Report history:** after unlocking, use **Load saved reports** and
-**Open archived report** to retrieve the most recent 50 reports (metadata
-first), view the exact saved Markdown and evidence JSON, and download the
-archived Markdown. Reports are append-only; rerunning an assessment creates
-a new historical record. No report is overwritten.
-
-**Security:** the application may be hosted publicly, so saving and reading
-the shared report archive both require a separately configured
-`REPORT_HISTORY_ACCESS_TOKEN` entered into the sidebar. This is a single
-shared-archive password, **not** per-user authentication or authorization.
-Do not place client-confidential data in the archive or publish a report
-history to untrusted users. Set both the token and DATABASE_URL as secure
-environment/deployment secrets, never in Git. Use an appropriately secured,
-least-privilege PostgreSQL database, restrict database network access and
-provision backups separately. A database unavailable during generation does
-not block reading/downloading the report in the current session.
-
-**Setup:** create the database and configure both settings. On first authorized
-access the app initializes only `research_reports`, its index, and a database
-trigger preventing UPDATE/DELETE of archived reports. The database role needs
-the associated table-creation permissions (and SELECT/INSERT for normal
-operation). This report-history schema does not modify other database tables.
-`DATABASE_URL` can use `postgresql://...` or `postgres://...`.
-A local `.env` or appropriate deployment environment can include:
-
-```dotenv
-DATABASE_URL=postgresql://db_user:db_password@db_host:5432/database_name
-REPORT_HISTORY_ACCESS_TOKEN=replace_with_long_random_secret
-```
-
-These values are examples only. Without either setting, archive operations
-are disabled and report downloads still work. The archive has offline
-unit tests but live database initialization/connectivity must be tested
-against the intended deployment before production use.
-
-## 5. Installation and use
-
-Prerequisites: Python 3.11 or newer and a FRED API key. Optional NEWSAPI_KEY and OPENAI_API_KEY enable recent-news classification and AI-assisted planning questions.
+Run the same compilation and offline test checks as the pull request workflow from the project root.
 
 ```bash
-pip install -r requirements.txt
-```
-
-In your project-root `.env` file (not tracked by Git):
-
-```dotenv
-FRED_API_KEY=your_own_key
-NEWSAPI_KEY=your_optional_newsapi_key
-OPENAI_API_KEY=your_optional_openai_api_key
-```
-
-Run:
-
-```bash
-streamlit run app.py
-```
-
-The main page automatically loads the selected FRED series. Use **Refresh indicator data** to clear the six-hour indicator-data cache and **Refresh news and reassess shock** to clear the 30-minute news/assessment cache. Individual data-source failures appear as unavailable instead of aborting the entire dashboard.
-
-Run offline tests (no API key needed):
-
-```bash
+python -m compileall -q .
 python -m pytest -q
 ```
 
-## 6. Source code, testing and limitations
+The automated archive tests use a simulated database. For a live acceptance check, generate a report against a test database, restart Streamlit, reopen the same UUID and compare the saved Markdown and evidence. A successful test leaves a permanent row in that database.
+
+## Code guide
 
 - `app.py` — minimal main application and caching.
 - `data/monitor_indicators.py` — source catalog, data acquisition, safe numeric transformations, observation dates, freshness states, comparison values.
