@@ -2,6 +2,8 @@
 
 Macro Analyzer is a Streamlit research dashboard for tracking U.S. economic conditions and assessing how reported disruptions could affect households and businesses. Compare **15 indicators**, review recent news alongside its sources, and download a short or long Markdown report. An optional PostgreSQL archive preserves each saved report and the evidence available when it was prepared.
 
+**[Read a sample long report](docs/sample-report.md)** · See how rising credit spreads, stronger production and a proposed port restriction appear in a report built from fictional data.
+
 [Quick start](#quick-start) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing)
 
 ## Quick start
