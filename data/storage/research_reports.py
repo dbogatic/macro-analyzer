@@ -33,7 +33,7 @@ def archive_access_allowed(
 
 
 SCHEMA_VERSION = 1
-METHODOLOGY_VERSION = "macro-indicator-context-v2"
+METHODOLOGY_VERSION = "macro-synthesis-v6"
 REPORT_MODES = ("short", "long")
 REPORT_METHODS = ("deterministic", "ai_draft", "deterministic_fallback")
 
@@ -204,7 +204,8 @@ class PostgresResearchReportStore:
                 """
                 SELECT report_id, created_at_utc, prepared_at_utc,
                        report_mode, report_method, methodology_version,
-                       schema_version, report_sha256, evidence_sha256
+                       schema_version, report_sha256, evidence_sha256,
+                       COALESCE(evidence_json->>'origin', 'manual') AS origin
                 FROM research_reports
                 ORDER BY created_at_utc DESC, report_id DESC
                 LIMIT %s

@@ -5,12 +5,18 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from data.economic_synthesis import closing_markdown, dimensions_markdown, economic_synthesis
+from data.release_context import timing_markdown
+from data.trend_analysis import changes_markdown, transmission, transmission_markdown
+from data.reader_briefing import briefing_markdown, reader_briefing
 from data.indicator_context import WINDOWS, economic_conditions
 
 
 def _format_number(value: float | None, unit: str) -> str:
     if value is None:
         return "n/a"
+    if unit == "hours":
+        return f"{value:.2f} hours"
     if unit == "claims":
         return f"{value:,.0f}"
     if unit.startswith("USD/"):
@@ -31,6 +37,8 @@ def _format_change(value: float | None, unit: str) -> str:
         return f"${value:+,.2f} {unit[4:]}"
     if unit in {"%", "pp"}:
         return f"{value:+,.2f} pp"
+    if unit == "hours":
+        return f"{value:+.2f} hours"
     return f"{value:+,.2f} index points"
 
 
@@ -61,8 +69,8 @@ def _render_context(items: list[dict]) -> None:
     with st.expander("Historical percentiles, medians and ranges"):
         st.caption(
             "Ranks use published history, independent of your saved reports. A rank of 80 "
-            "means the reading sits near the top fifth of earlier monthly readings. "
-            "Each prior month contributes its last available value. Ties count half."
+            "means the reading sits near the top fifth of earlier readings. "
+            "Each prior month or bank survey quarter contributes its last available value. Ties count half."
         )
         years = st.radio("Comparison window", WINDOWS, index=WINDOWS.index(10), horizontal=True,
                          format_func=lambda value: f"{value} years")
@@ -74,7 +82,7 @@ def _render_context(items: list[dict]) -> None:
                 "Indicator": item["label"],
                 "Latest": _format_number(item["value"], item["unit"]),
                 "Rank (0–100)": info["percentile"] if usable else None,
-                "Months": f"{info.get('months', 0)}/{12 * years}",
+                "Periods": f"{info.get('quarters', info.get('months', 0))}/{info.get('expected', 12 * years)}",
                 "Coverage": item["status"] if item["status"] != "available" or usable else "Limited",
             }
             for key in ("median", "minimum", "maximum"):
@@ -88,6 +96,22 @@ def _render_context(items: list[dict]) -> None:
 
 
 def render_monitor(items: list[dict]) -> None:
+    if items:
+        synthesis = economic_synthesis(items)
+        st.markdown(closing_markdown(synthesis))
+        with st.expander("Economic assessment and supporting evidence"):
+            st.markdown(dimensions_markdown(synthesis))
+        with st.expander("Release dates, freshness and revisions"):
+            st.markdown(timing_markdown(items))
+        st.subheader("Three-month briefing")
+        briefing = reader_briefing(items)
+        st.markdown(briefing_markdown(briefing))
+        with st.expander("Material changes across indicators"):
+            st.markdown(changes_markdown(briefing["changes"]))
+        channels = transmission(items)
+        if channels:
+            with st.expander("How changes spread through the economy"):
+                st.markdown(transmission_markdown(channels, detailed=True))
     st.subheader("Published macroeconomic indicators and observed changes")
     st.caption(
         "Indicators retrieved from FRED and, where labeled, original researchers; changes are simple arithmetic, "
@@ -119,7 +143,8 @@ def render_monitor(items: list[dict]) -> None:
             "Indicator": item["label"],
             "Series": item["series_id"],
             "Publisher": item.get("publisher", "FRED"),
-            "Latest observation": item["observation_date"] or "n/a",
+            "Economic period": item.get("timing", {}).get("period") or item["observation_date"] or "n/a",
+            "Source label": item["observation_date"] or "n/a",
             "Latest value": _format_number(item["value"], item["unit"]),
             "3-month change": _format_change(item["change_3m"], item["unit"]),
             "12-month change": _format_change(item["change_12m"], item["unit"]),
@@ -129,7 +154,7 @@ def render_monitor(items: list[dict]) -> None:
 
     st.caption(
         "Changes are differences in series units: percentage-point changes for "
-        "rates/spreads, index-point changes for NFCI/GPR, and price-unit changes for energy. Initial claims use 13- "
+        "rates/spreads, index-point changes for NFCI/GPR, and price-unit changes for energy. Weekly series use 13- "
         "and 52-week comparison windows. Unavailable comparisons display n/a."
     )
 

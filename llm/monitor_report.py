@@ -14,7 +14,12 @@ from openai import OpenAI
 
 from config.settings import settings
 from data.conditional_scenarios import evaluate_scenarios
+from data.economic_synthesis import closing_markdown, dimensions_markdown, economic_synthesis
+from data.release_context import timing_markdown
 from data.indicator_context import WINDOWS, economic_conditions
+from data.threshold_review import change_amount
+from data.trend_analysis import transmission, changes_markdown, transmission_markdown
+from data.reader_briefing import briefing_markdown, reader_briefing
 from llm.evidence_shock import us_transmission, with_watchlist
 
 
@@ -34,6 +39,9 @@ def build_monitor_evidence(
             "group": indicator.get("group", "Other indicators"),
             "value": indicator.get("value"),
             "unit": indicator.get("unit"),
+            "timing": indicator.get("timing", {}),
+            "annualized_3m": indicator.get("annualized_3m"),
+            "quarter_closes": indicator.get("quarter_closes", {}),
             "history": indicator.get("history", {}),
             "change_3m": indicator.get("change_3m"),
             "prior_change_3m": indicator.get("prior_change_3m"),
@@ -55,6 +63,10 @@ def build_monitor_evidence(
     return {
         "prepared_at_utc": now.astimezone(timezone.utc).isoformat(),
         "indicators": records,
+        "synthesis": economic_synthesis(records),
+        "briefing": reader_briefing(records),
+        "transmission": transmission(records),
+        "origin": "manual",
         "conditions": economic_conditions(records),
         "scenarios": evaluate_scenarios(records),
         "news": news,
@@ -182,7 +194,7 @@ def _cross_checks(by_series: dict) -> list[str]:
     return ["## How the signals fit together", *paragraphs] if paragraphs else []
 
 
-def _briefing(records: list[dict]) -> list[str]:
+def _reference_levels(records: list[dict]) -> list[str]:
     by_series = {r.get("series_id"): r for r in records}
     lines = []
     nowcast = by_series.get("RECRISKUSP50")
@@ -192,65 +204,23 @@ def _briefing(records: list[dict]) -> list[str]:
             f"{_as_number(nowcast['value'], '%')} [{nowcast['id']}]. "
             "It measures current conditions and gives no forward recession probability."
         )
-    active = {k: item for k, item in by_series.items()
-              if item["status"] == "available" and item["change_3m"] is not None}
-    growth, jobs, claims, credit = (active.get(k) for k in ("INDPRO", "UNRATE", "ICSA", "BAMLH0A0HYM2"))
-    summarized = False
-    if growth and jobs and claims and credit:
-        refs = " ".join(f"[{r['id']}]" for r in (growth, jobs, claims, credit))
-        if (growth["change_3m"] > 0 and jobs["change_3m"] <= 0 and
-                claims["change_3m"] < 0 and credit["change_3m"] > 0):
-            lines.append(
-                f"Production growth picked up and initial claims fell while high-yield spreads "
-                f"widened by {100 * credit['change_3m']:.0f} basis points. "
-                "The labor readings have yet to show comparable pressure. A sustained rise in "
-                f"claims alongside slower production growth would change that assessment. {refs}"
-            )
-            summarized = True
-        elif (growth["change_3m"] < 0 and jobs["change_3m"] > 0 and
-              claims["change_3m"] > 0 and credit["change_3m"] > 0):
-            lines.append(
-                "Production growth slowed as unemployment, new claims and high-yield spreads rose. "
-                f"Check whether the next labor release confirms this broadening pressure. {refs}"
-            )
-            summarized = True
-    if credit:
+    credit = by_series.get("BAMLH0A0HYM2")
+    if credit and credit["status"] == "available" and credit.get("value") is not None:
+        change = credit.get("change_3m")
+        move = ""
+        if change is not None and round(100 * change):
+            move = (f" It {'widened' if change > 0 else 'narrowed'} by "
+                    f"{abs(100 * change):.0f} basis points over three months.")
         for years in ("10", "5", "3"):
             stats = credit.get("history", {}).get(years, {})
             if "median" in stats:
                 lines.append(
-                    f"The high-yield spread is {credit['value']:.2f} percentage points. "
+                    f"The high-yield spread is {credit['value']:.2f} percentage points.{move} "
                     f"Its median over the preceding {years} years was {stats['median']:.2f} "
                     f"percentage points, based on {stats['months']} monthly readings. [{credit['id']}]"
                 )
                 break
-    for codes, question in [
-        (("INDPRO", "UNRATE", "ICSA"),
-         "If claims rise while output slows, review how long cash reserves could cover a loss of pay."),
-        (("BAMLH0A0HYM2", "NFCI", "T10Y3M"),
-         "If credit spreads widen, compare actual renewal quotes with the household debt budget."),
-        (("PCEPILFE", "GASREGW", "DCOILWTICO", "DCOILBRENTEU"),
-         "If fuel prices rise, check transport costs separately from underlying inflation."),
-        (("AI_GPR", "OIL_GPR"),
-         "Check shipping volumes and delivery delays before inferring supply losses from news coverage."),
-    ]:
-        if summarized and codes[0] in ("INDPRO", "BAMLH0A0HYM2"):
-            continue
-        changes = []
-        for code in codes:
-            r = by_series.get(code)
-            if not r or r["status"] != "available" or r["change_3m"] is None:
-                continue
-            delta = r["change_3m"]
-            direction = "rose" if delta > 0 else "fell" if delta < 0 else "was unchanged"
-            changes.append(f"{r['name']} [{r['id']}] {direction}")
-        if changes:
-            lines.append("- " + ". ".join(changes) + ". " + question)
-    stale = [f"{r['name']} [{r['id']}]" for r in records if r["status"] != "available"]
-    if stale:
-        lines.append("Excluded from current trend comparisons due to age or missing data — " + ", ".join(stale))
-
-    return lines or ["Insufficient comparable observations for a trend summary."]
+    return ["### Reference levels", *lines] if lines else []
 
 
 def _comparison_section(comparison: dict) -> list[str]:
@@ -279,6 +249,14 @@ def _comparison_section(comparison: dict) -> list[str]:
         if "delta" in change:
             line += (f" · {_as_number(change['previous'], unit)} → {_as_number(change['current'], unit)}"
                      f" ({_change(change['delta'], unit)})")
+        if "previous_move" in change:
+            line += (f" · 3M change {_change(change['previous_move'], unit)} → "
+                     f"{_change(change['current_move'], unit)}")
+            if change.get("threshold_event"):
+                limit = change_amount(change["series_id"], change["threshold"], unit)
+                line += f" · **{change['threshold_event']}** (three-month materiality threshold ±{limit})"
+            if change["kind"] == "Same date, changed comparison":
+                line += ". The earlier reference value may have been revised."
         if change.get("previous_status") != change.get("current_status"):
             line += f" · {change['previous_status']} → {change['current_status']}"
         lines.append(line)
@@ -318,7 +296,8 @@ def _historical_sections(evidence: dict, mode: str) -> list[str]:
         for years in WINDOWS:
             info = history.get(str(years), {})
             rank = f"{info['percentile']:.1f}" if "percentile" in info else "—"
-            ranks.append(f"{rank} ({info.get('months', 0)}/{years * 12})")
+            count = info.get("quarters", info.get("months", 0))
+            ranks.append(f"{rank} ({count}/{info.get('expected', years * 12)})")
         decade = history.get("10", {})
         median = span = "—"
         if "median" in decade:
@@ -327,7 +306,7 @@ def _historical_sections(evidence: dict, mode: str) -> list[str]:
         rows.append(f"| {code} [{item['id']}] | {' | '.join(ranks)} | {median} | {span} |")
     return sections + ["## Historical context",
         "Percentile ranks compare each latest reading with the last available observation in each "
-        "prior month, excluding the reading’s own month. Parentheses show months observed versus "
+        "prior month or bank survey quarter, excluding the current period. Parentheses show periods observed versus "
         "expected. A dash indicates insufficient coverage or a withheld reading. Source histories "
         "can be revised. Saved reports do not contribute to these ranks.",
         "\n".join(rows)]
@@ -377,15 +356,26 @@ def deterministic_report(evidence: dict, mode: str = "short", *, interpretation:
     constraint_items = {
         x["event_id"]: x for x in evidence.get("constraint_analysis", {}).get("items", [])
     }
+    synthesis = evidence.get("synthesis") or economic_synthesis(evidence["indicators"])
     opening = [
         f"# Macro Risk Monitor — {mode.title()} Research Report",
         f"*Prepared {evidence['prepared_at_utc']} (UTC). Research/education only.*",
+        (f"Weekly archive run for {evidence['scheduled_for']}. Data reflect the preparation time."
+         if evidence.get("origin") == "weekly" else ""),
         "## Executive summary",
-        "Three-month changes use each series’ latest observation date.",
-        *_briefing(evidence["indicators"]),
+        synthesis["assessment"],
+        briefing_markdown(evidence.get("briefing") or reader_briefing(evidence["indicators"])),
+        *_reference_levels(evidence["indicators"]),
         *_comparison_section(evidence.get("comparison", {})),
-        *_historical_sections(evidence, mode),
     ]
+    if mode == "long":
+        opening.extend(["## Economic assessment", dimensions_markdown(synthesis)])
+    if evidence.get("transmission"):
+        opening.extend(["## How changes spread through the economy",
+                        transmission_markdown(evidence["transmission"], detailed=mode == "long")])
+    if mode == "long" and evidence.get("briefing", {}).get("changes"):
+        opening.extend(["## Material changes across indicators", changes_markdown(evidence["briefing"]["changes"])])
+    opening.extend(_historical_sections(evidence, mode))
     sections = [
         "## Macro Shock Intelligence",
         f"**Assessment status:** {a['status']} ({a['method'].replace('_', ' ')})",
@@ -538,7 +528,9 @@ def deterministic_report(evidence: dict, mode: str = "short", *, interpretation:
         "No custom shock probabilities, aggregate risk scores or recession forecasts "
         "are generated. News accounts and economic observations are not independently "
         "verified policy or causal evidence.",
+        timing_markdown(evidence["indicators"]) if mode == "long" else "",
         source_index(evidence),
+        closing_markdown(synthesis),
     ])
     return "\n\n".join(filter(None, sections))
 
@@ -674,7 +666,7 @@ def create_monitor_report(
     failure = "Could not initialize the planning question provider."
     try:
         connection = client if client is not None else OpenAI(api_key=settings.openai_api_key)
-        records = [{k: v for k, v in r.items() if k != "history"} for r in evidence["indicators"]
+        records = [{k: v for k, v in r.items() if k not in ("history", "quarter_closes", "timing")} for r in evidence["indicators"]
                    if r["status"] == "available" and r.get("series_id")]
         menu = _planning_menu(records)
         count = 1 if mode == "short" else 2

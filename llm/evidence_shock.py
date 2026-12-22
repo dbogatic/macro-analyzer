@@ -366,7 +366,7 @@ def classify_shock_evidence(headlines: list[dict], indicators: list[dict],
                     {"articles": context,
                      "market_context_only": [
                          {k: i.get(k) for k in ("key", "value", "observation_date")}
-                         for i in indicators[:20]]},
+                         for i in indicators[:40]]},
                     ensure_ascii=False,
                 )},
             ],

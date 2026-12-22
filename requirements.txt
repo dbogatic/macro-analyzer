@@ -5,6 +5,7 @@ numpy>=1.26
 plotly>=5.20
 requests>=2.31
 python-dotenv>=1.0
+tzdata>=2024.1
 openai>=1.108.1
 fredapi>=0.5.2
 pandas-datareader>=0.10.0
