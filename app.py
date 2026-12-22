@@ -36,8 +36,8 @@ st.caption(
 
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
-def _load_monitor() -> list[dict]:
-    """Load indicator snapshots including multi-decade context."""
+def _load_monitor(utc_day: str) -> list[dict]:
+    """Cache snapshots by day and invalidate them when a timed release comes due."""
     return fetch_monitor_snapshots()
 
 
@@ -118,7 +118,14 @@ if not settings.fred_api_key:
     st.stop()
 
 with st.spinner("Loading macro, energy and geopolitical indicator observations..."):
-    snapshots = _load_monitor() + _load_geopolitical()
+    now_utc = datetime.now(timezone.utc)
+    monitor = _load_monitor(now_utc.date().isoformat())
+    if any(t.get("scheduled_utc") and t.get("basis") == "Latest scheduled period"
+           and datetime.fromisoformat(t["scheduled_utc"]) <= now_utc
+           for t in (row.get("timing", {}) for row in monitor)):
+        _load_monitor.clear()
+        monitor = _load_monitor(now_utc.date().isoformat())
+    snapshots = monitor + _load_geopolitical()
 render_monitor(snapshots)
 
 with st.expander("Conditional scenarios · evidence and monitoring checks"):
@@ -436,6 +443,7 @@ else:
                 report_choices = {
                     (
                         row["created_at_utc"][:19].replace("T", " ") + " UTC"
+                        + " · " + row.get("origin", "manual").title()
                         + " · " + row["report_mode"].title()
                         + " · " + row["report_method"].replace("_", " ")
                         + " · " + row["report_id"][:8]

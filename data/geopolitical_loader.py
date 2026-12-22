@@ -7,7 +7,7 @@ No key is needed; request failures do not interrupt the FRED monitor.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from io import StringIO
 import re
 
@@ -119,7 +119,8 @@ def fetch_geopolitical_snapshots(
     end = as_of or date.today()
     data: dict[str, pd.Series] = {}
     errors: dict[str, str] = {}
-    if csv_text is None:
+    live = csv_text is None
+    if live:
         try:
             response = requests.get(
                 AI_GPR_CSV,
@@ -153,6 +154,8 @@ def fetch_geopolitical_snapshots(
             data.get(key, pd.Series(dtype=float)),
             end,
         )
+        if live and item.get("timing"):
+            item["timing"]["retrieved_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         if item["status"] == "unavailable":
             item["error"] = errors.get(key, item.get("error"))
         # The direct researcher CSV is not an ALFRED/FRED vintage.

@@ -7,12 +7,14 @@ from math import isclose, isfinite
 
 import pandas as pd
 
+from data.trend_analysis import LIMITS, multiple
+
 
 WINDOWS = (3, 5, 10, 20)
 
 
-def historical_context(series: pd.Series) -> dict:
-    """Compare the latest transformed reading to prior monthly observations.
+def historical_context(series: pd.Series, *, quarterly: bool = False) -> dict:
+    """Compare the latest transformed reading to prior months or survey quarters.
 
     Input has already been cleaned and cut off at the requested date.
     Daily and weekly series get one vote per month, even across data gaps.
@@ -22,19 +24,20 @@ def historical_context(series: pd.Series) -> dict:
     if not series.index.is_monotonic_increasing:
         series = series.sort_index(kind="stable")
     current = float(series.iloc[-1])
-    month = series.index[-1].to_period("M")
-    monthly = series.groupby(series.index.to_period("M")).last()
+    freq, per_year, edge = ("Q", 4, 1) if quarterly else ("M", 12, 3)
+    period = series.index[-1].to_period(freq)
+    samples = series.groupby(series.index.to_period(freq)).last()
     windows = {}
     for years in WINDOWS:
-        size = years * 12
-        baseline = monthly.reindex(pd.period_range(month - size, periods=size, freq="M"))
+        size = years * per_year
+        baseline = samples.reindex(pd.period_range(period - size, periods=size, freq=freq))
         values = baseline.dropna()
-        info = {"months": len(values), "expected": size,
-                "start": str(month - size), "end": str(month - 1)}
+        info = {"quarters" if quarterly else "months": len(values), "expected": size,
+                "start": str(period - size), "end": str(period - 1)}
         windows[str(years)] = info
         # Require coverage at both ends as well as across the whole interval.
-        if (len(values) < size * 0.90 or baseline.iloc[:3].isna().all()
-                or baseline.iloc[-3:].isna().all()):
+        if (len(values) < size * 0.90 or baseline.iloc[:edge].isna().all()
+                or baseline.iloc[-edge:].isna().all()):
             continue
         less = int((values < current).sum())
         tied = int((values == current).sum())
@@ -167,12 +170,29 @@ def compare_indicators(current: list[dict], previous: dict | None) -> dict:
                     kind = "New observation"
                 elif not isclose(a, b, rel_tol=1e-12, abs_tol=1e-12):
                     kind = "Same date, changed value"
+                elif (_valid_value(before.get("change_3m")) and _valid_value(row.get("change_3m"))
+                      and not isclose(before["change_3m"], row["change_3m"], abs_tol=1e-12, rel_tol=1e-12)):
+                    kind = "Same date, changed comparison"
+                    change.update(previous_move=before["change_3m"], current_move=row["change_3m"])
                 elif before.get("status") != row.get("status"):
                     kind = "Freshness changed"
                 else:
                     unchanged += 1
                     continue
                 change.update(kind=kind, previous=a, current=b, delta=b-a)
+                old_move, new_move = before.get("change_3m"), row.get("change_3m")
+                if (code in LIMITS and before.get("status") == row.get("status") == "available"
+                        and _valid_value(old_move) and _valid_value(new_move)):
+                    limit = LIMITS[code]
+                    old_hit = multiple(old_move, limit) >= 1
+                    new_hit = multiple(new_move, limit) >= 1
+                    if new_hit or old_hit:
+                        if new_hit and old_hit:
+                            event = "Still meets threshold" if old_move * new_move > 0 else "Material direction changed"
+                        else:
+                            event = "Newly meets threshold" if new_hit else "Now below threshold"
+                        change.update(threshold_event=event, threshold=limit,
+                                      previous_move=old_move, current_move=new_move)
         changes.append(change)
     return {"status": "compared", "baseline_id": previous["report_id"],
             "prepared_at_utc": previous["prepared_at_utc"],

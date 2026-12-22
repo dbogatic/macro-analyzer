@@ -8,12 +8,14 @@ equivalent to point-in-time ALFRED vintages.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Callable
 
 import pandas as pd
 
 from data.indicator_context import historical_context
+from data.trend_analysis import quarter_history
+from data.release_context import enrich_releases, period_label
 from data.loaders.fred_loader import load_series_range
 
 
@@ -24,7 +26,7 @@ class IndicatorSpec:
     series_id: str
     group: str
     unit: str
-    frequency: str  # daily, weekly, or monthly
+    frequency: str  # daily, weekly, monthly or quarterly
     max_age_days: int
     transformation: str = "level"
     notes: str = ""
@@ -36,7 +38,7 @@ class IndicatorSpec:
         return self.source_url_override or f"https://fred.stlouisfed.org/series/{self.series_id}"
 
 
-# Values are published series, except the explicitly derived core-PCE YoY rate.
+# Values are published series, with calendar-matched growth for yoy12 entries.
 # USREC and smoothed probabilities are deliberately NOT included: retrospective
 # recession-state labels are not a forward-looking recession forecast.
 # RECRISKUSP50 is an independently published NOWCAST distributed by FRED;
@@ -127,6 +129,59 @@ INDICATORS: tuple[IndicatorSpec, ...] = (
         notes="Actual published high-yield option-adjusted spread. "
               "No Baa-to-Treasury proxy or multiplier is used.",
     ),
+    IndicatorSpec(
+        "real_spending", "Real consumer spending growth (YoY)", "PCEC96",
+        "Growth / activity", "%", "monthly", 75, "yoy12",
+        notes="BEA inflation-adjusted spending, seasonally adjusted annual rate. "
+              "Growth compares with the same month last year.",
+    ),
+    IndicatorSpec(
+        "real_income", "Real disposable income growth (YoY)", "DSPIC96",
+        "Growth / activity", "%", "monthly", 75, "yoy12",
+        notes="BEA inflation-adjusted disposable income, seasonally adjusted annual rate. "
+              "National totals can differ from an individual household's experience.",
+    ),
+    IndicatorSpec(
+        "payrolls", "Nonfarm payroll growth (YoY)", "PAYEMS",
+        "Labor market", "%", "monthly", 65, "yoy12",
+        notes="BLS seasonally adjusted payroll jobs. Growth measures net employment change over a year.",
+    ),
+    IndicatorSpec(
+        "continued_claims", "Continuing unemployment claims", "CCSA",
+        "Labor market", "claims", "weekly", 28,
+        notes="Department of Labor seasonally adjusted insured unemployment. Excludes many unemployed workers.",
+    ),
+    IndicatorSpec(
+        "hours", "Average weekly hours in the private sector", "AWHAETP",
+        "Labor market", "hours", "monthly", 65,
+        notes="BLS seasonally adjusted weekly hours for all private nonfarm employees.",
+    ),
+    IndicatorSpec(
+        "bank_standards", "Net share of banks tightening business loan standards", "DRTSCILM",
+        "Financial conditions", "%", "quarterly", 180,
+        notes="Federal Reserve survey of domestic banks on loans to large and middle-market firms. "
+              "Absolute net shares up to 5% are broadly unchanged. The reported changes generally cover the quarter before the survey label.",
+    ),
+    IndicatorSpec(
+        "ig_oas", "Investment-grade corporate option-adjusted spread", "BAMLC0A0CM",
+        "Financial conditions", "pp", "daily", 21,
+        notes="ICE BofA US Corporate Index spread over the benchmark curve.",
+    ),
+    IndicatorSpec(
+        "treasury_10y", "10-year Treasury yield", "DGS10",
+        "Interest rates", "%", "daily", 15,
+        notes="Federal Reserve constant maturity yield. Changes affect the valuation of fixed cash flows.",
+    ),
+    IndicatorSpec(
+        "mortgage", "30-year fixed mortgage rate", "MORTGAGE30US",
+        "Interest rates", "%", "weekly", 21,
+        notes="Freddie Mac national average for new borrowing. Individual offers vary.",
+    ),
+    IndicatorSpec(
+        "breakeven", "10-year breakeven inflation rate", "T10YIE",
+        "Inflation", "%", "daily", 15,
+        notes="St. Louis Fed market measure of inflation compensation. Risk and liquidity premiums can affect it.",
+    ),
 )
 
 
@@ -163,7 +218,7 @@ def _to_yoy_monthly(series: pd.Series) -> pd.Series:
 def _comparison_value(
     series: pd.Series, latest: pd.Timestamp, months: int, frequency: str
 ) -> float | None:
-    if frequency == "monthly":
+    if frequency in ("monthly", "quarterly"):
         target_period = latest.to_period("M") - months
         values = series[series.index.to_period("M") == target_period]
         return float(values.iloc[-1]) if not values.empty else None
@@ -188,6 +243,7 @@ def _comparison_value(
 def make_snapshot(spec: IndicatorSpec, raw: pd.Series, as_of: date) -> dict:
     """Convert observations to a provenance-aware snapshot without model scores."""
     series = _normalize_series(raw, as_of)
+    levels = series
     if spec.transformation == "yoy12":
         series = _to_yoy_monthly(series)
     if series.empty:
@@ -202,6 +258,17 @@ def make_snapshot(spec: IndicatorSpec, raw: pd.Series, as_of: date) -> dict:
     latest_date = series.index[-1]
     value = float(series.iloc[-1])
     age = (as_of - latest_date.date()).days
+    annualized = None
+    if spec.series_id in {"PCEPILFE", "PCEC96", "DSPIC96"}:
+        previous = _comparison_value(levels, latest_date, 3, "monthly")
+        if previous and previous > 0 and levels.loc[latest_date] > 0:
+            annualized = float(100 * ((levels.loc[latest_date] / previous) ** 4 - 1))
+    aligned = series
+    if spec.series_id == "DRTSCILM":
+        # The survey reports changes over the preceding three months. Preserve its
+        # original source label for snapshot comparisons and align only the history.
+        aligned = series.copy()
+        aligned.index = aligned.index - pd.DateOffset(months=3)
     prev3 = _comparison_value(series, latest_date, 3, spec.frequency)
     prev6 = _comparison_value(series, latest_date, 6, spec.frequency)
     prev12 = _comparison_value(series, latest_date, 12, spec.frequency)
@@ -211,7 +278,11 @@ def make_snapshot(spec: IndicatorSpec, raw: pd.Series, as_of: date) -> dict:
         "unit": spec.unit, "notes": spec.notes, "publisher": spec.publisher,
         "value": value, "observation_date": latest_date.date().isoformat(),
         "age_days": age,
-        "history": historical_context(series),
+        "timing": {"period": period_label(spec.series_id, latest_date, spec.frequency),
+                   "basis": f"Age limit {spec.max_age_days} days"},
+        "annualized_3m": annualized,
+        "quarter_closes": quarter_history(aligned, spec.frequency, as_of),
+        "history": historical_context(aligned, quarterly=spec.frequency == "quarterly"),
         "status": "stale" if age > spec.max_age_days else "available",
         "change_3m": None if prev3 is None else value - prev3,
         "prior_change_3m": None if prev3 is None or prev6 is None else prev3 - prev6,
@@ -236,9 +307,13 @@ def fetch_monitor_snapshots(
         try:
             raw = fetcher(spec.series_id, start.isoformat(), end.isoformat())
             item = make_snapshot(spec, raw, end)
+            if fetcher is load_series_range and item.get("timing"):
+                item["timing"]["retrieved_utc"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         except Exception as exc:
             # Provider errors can contain request URLs/keys. Never echo exception.
             item = make_snapshot(spec, pd.Series(dtype=float), end)
             item["error"] = f"FRED retrieval failed ({type(exc).__name__})"
         output.append(item)
+    if fetcher is load_series_range and end == date.today():
+        enrich_releases(output, datetime.now(timezone.utc))
     return output
