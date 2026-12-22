@@ -2,15 +2,15 @@
 
 > **Sample report** · All observations, dates and events in this example are fictional. The links identify the real indicator definitions. The example uses the long report template with simulated evidence and no AI calls.
 
-[Back to Macro Analyzer](../README.md) · [Event review](#macro-shock-intelligence) · [Interpretation](#how-the-signals-fit-together) · [Glossary](#glossary) · [Sources](#sources)
+[Back to Macro Analyzer](../README.md) · [Research context](#research-context) · [Event review](#macro-shock-intelligence) · [Interpretation](#how-the-signals-fit-together) · [Glossary](#glossary) · [Sources](#sources)
 
 *Prepared 2025-06-16T12:00:00+00:00 (UTC). Research/education only.*
 
 ## Executive summary
 
-Industrial output and real spending are above year-earlier levels. Credit markets are pricing more risk, yet initial claims fell and unemployment did not rise over three months. The labor data give little sign of a broad rise in layoffs.
+Industrial output and real spending are above year-earlier levels. High-yield credit spreads widened and banks reported tighter standards. Payrolls are up year over year. Neither initial claims nor unemployment rose materially.
 
-- **Investors demand more yield for credit risk.** Initial unemployment claims moved lower, a conflicting signal about pressure on workers.
+- **Investors demand more yield for credit risk.** Initial claims provide no clear evidence of a corresponding change for workers.
 - **Lower gasoline prices free up cash at the pump.** Crude oil and pump prices moved together.
 - **New mortgages cost more per dollar borrowed.** The 10-year Treasury yield moved in the same direction as mortgage rates.
 
@@ -32,7 +32,7 @@ Industrial output and real spending are above year-earlier levels. Credit market
 
 [High-yield spread](https://fred.stlouisfed.org/series/BAMLH0A0HYM2) moved from 3.15 pp to **3.80 pp** (+0.65 pp) over three months to 2025-06-13. The absolute move was **1.30×** the ±50 bp materiality threshold. It exceeded the historical 75th percentile of 51.92 bp. Moves this large or larger occurred in 0% (0/20) of past quarters. This goes against the preceding three-month direction (-0.33 pp).
 
-**Consistent** — [Investment-grade spread](https://fred.stlouisfed.org/series/BAMLC0A0CM) +0.18 pp (2025-06-13), [Net bank tightening](https://fred.stlouisfed.org/series/DRTSCILM) 8.00% net (2025Q1), [Real spending growth](https://fred.stlouisfed.org/series/PCEC96) -0.15 pp (2025-04-01) · **Contrary** — [Initial claims](https://fred.stlouisfed.org/series/ICSA) -8,000 claims (2025-06-07)
+**Consistent** — [Investment-grade spread](https://fred.stlouisfed.org/series/BAMLC0A0CM) +0.18 pp (2025-06-13), [Net bank tightening](https://fred.stlouisfed.org/series/DRTSCILM) 8.00% net (2025Q1), [Real spending growth](https://fred.stlouisfed.org/series/PCEC96) -0.15 pp (2025-04-01) · **Below threshold** — [Initial claims](https://fred.stlouisfed.org/series/ICSA) -8,000 claims (2025-06-07)
 
 - **Economy** — Companies refinancing at a higher premium may defer hiring or investment.
 - **Markets** — A wider spread weighs on existing high-yield bond prices if Treasury yields hold steady.
@@ -61,7 +61,7 @@ Industrial output and real spending are above year-earlier levels. Credit market
 - **Personal finance** — For a new 30-year loan of USD 100,000, the change in monthly principal and interest alone would be **USD 19.77 more per month**. Compare actual loan quotes including fees. Existing fixed-rate principal and interest stay the same.
 - **Watch next** — Check the next mortgage quote alongside Treasury yields. The gap can change even when Treasury yields are flat.
 
-*Lead indicators are ranked by size relative to each threshold. Bank standards use the survey’s net share with a ±5% neutral band. Other checks compare directions at different dates. They cannot establish causation. pp means percentage points.*
+*Lead indicators are ranked by size relative to each threshold. Bank standards use a ±5% neutral band. Initial claims must move by at least 20,000. Other checks compare directions at different dates. They cannot establish causation. pp means percentage points.*
 
 ### Reference levels
 
@@ -82,14 +82,26 @@ Unchanged readings: 24. The comparison uses the two saved snapshots only.
 | Question | Assessment and evidence | What to check |
 | --- | --- | --- |
 | Activity | **Industrial output and real spending are above year-earlier levels**. Year-over-year growth was 2.10% for industrial production and 2.30% for real spending. INDPRO (2025-05), PCEC96 (2025-04) | Check the next spending and production releases. These two series alone cannot establish GDP growth. |
-| Labor | **Payrolls are up year over year with no rise in claims or unemployment**. Payroll growth 1.30% YoY. Over three months unemployment moved -0.10 pp, claims -8,000 and weekly hours +0.00. PAYEMS (2025-05), UNRATE (2025-05), ICSA (2025-06-07), AWHAETP (2025-05) | Check whether claims and unemployment rise together as hours fall. One weekly reading can be noisy. |
+| Labor | **Payrolls are up year over year. Neither initial claims nor unemployment rose materially**. Payroll growth 1.30% YoY (+0.20 pp over three months). Over three months unemployment moved -0.10 pp, initial claims -8,000 and weekly hours +0.00. Continuing claims moved -35,000. PAYEMS (2025-05), UNRATE (2025-05), ICSA (2025-06-07), AWHAETP (2025-05), CCSA (2025-05-31) | Compare the next payroll and hours data with initial and continuing claims. |
 | Inflation | **The change in core inflation is below the screen**. Core PCE inflation was 2.70% year over year, a -0.10 pp change in the rate over three months. Ten-year inflation compensation moved -0.03 pp. PCEPILFE (2025-04), T10YIE (2025-06-13) | Compare the next monthly price increases with the months dropping out of the annual rate. Breakevens include risk premiums. |
 | Household demand | **Real spending growth exceeds income growth**. Spending 2.300% YoY and disposable income 1.700% YoY in 2025-04. The gap before rounding is +0.60 pp. PCEC96 (2025-04), DSPIC96 (2025-04) | Check saving rates and consumer credit before attributing a gap to borrowing or drawing down savings. |
-| Credit | **High-yield spreads widened and banks reported tighter standards**. Three-month changes were +65 bp in high yield and +18 bp in investment grade. The net share tightening large and middle-market business loans was 8.0% for approximately 2025Q1. BAMLH0A0HYM2 (2025-06-13), BAMLC0A0CM (2025-06-13), DRTSCILM (2025Q1) | Separate changes in expected defaults and investor risk appetite. Check the next bank survey and loan demand. |
+| Credit | **High-yield credit spreads widened and banks reported tighter standards**. Three-month changes were +65 bp in high yield and +18 bp in investment grade. The net share tightening large and middle-market business loans was 8.0% for approximately 2025Q1. BAMLH0A0HYM2 (2025-06-13), BAMLC0A0CM (2025-06-13), DRTSCILM (2025Q1) | Separate changes in expected defaults and investor risk appetite. Check the next bank survey and loan demand. |
 | Financial conditions | **Financial conditions are looser than their historical average**. The NFCI stands at -0.28 (+0.09 over three months). Mortgage rates moved +0.30 pp and ten-year yields +0.19 pp. NFCI (2025-06-06), MORTGAGE30US (2025-06-12), DGS10 (2025-06-13) | Check actual refinancing offers. A broad index can obscure borrower stress and cannot establish systemic stability. |
 | Energy | **Lower pump prices offer near-term relief**. Over three months Brent moved -14.00 USD per barrel and gasoline -0.320 USD per gallon. DCOILBRENTEU (2025-06-13), GASREGW (2025-06-09) | Check weekly pump prices and refinery conditions. Oil prices alone cannot distinguish supply shifts from demand changes. |
 | Geopolitical exposure | **Oil disruption coverage has fallen**. General coverage moved -7.0 index points and oil disruption coverage -65.0 over three months. AI_GPR (2025-05), OIL_GPR (2025-05) | Verify physical disruptions using shipments or production. Both indices draw on related news coverage. |
 | Monetary policy | **Insufficient evidence**. The dashboard lacks a policy rate and a defensible neutral-rate estimate.  | Compare the real policy rate with a range of neutral estimates before assigning a stance. |
+
+## Research context
+
+These studies explain possible mechanisms. They cannot establish what caused this report’s changes.
+
+- **Credit premiums** (BAMLH0A0HYM2, BAMLC0A0CM) — Spreads can reflect expected defaults and changes in investor risk appetite. The observed spread alone cannot separate them. [Federal Reserve Board · 2016-04-08](https://www.federalreserve.gov/econresdata/notes/feds-notes/2016/recession-risk-and-the-excess-bond-premium-20160408.html)
+
+- **Oil prices** (DCOILBRENTEU, DCOILWTICO) — Oil prices respond to both supply and demand. Compare production and consumption before assigning a cause. [San Francisco Fed · 2022-11-30](https://www.frbsf.org/research-and-insights/publications/economic-letter/2022/11/oil-shocks-when-interest-rates-are-at-zero-lower-bound/)
+
+- **Fuel and spending** (GASREGW) — Households may save a windfall from cheaper fuel if they expect prices to rebound. Check spending before inferring a demand boost. [San Francisco Fed · 2016-04-18](https://www.frbsf.org/research-and-insights/publications/economic-letter/2016/04/elusive-boost-from-cheap-oil-consumer-spending/)
+
+- **Mortgage pricing** (MORTGAGE30US) — Interest rate volatility can raise the cost of the borrower’s option to refinance. Mortgage rates can then diverge from Treasury yields. [Dallas Fed · 2023-04-04](https://www.dallasfed.org/research/economics/2023/0404)
 
 ## How changes spread through the economy
 
@@ -544,9 +556,11 @@ News references are *reported claims*, not independently verified events.
 
 ## Decisions and next checks
 
-**Bottom line** — Industrial output and real spending are above year-earlier levels. Credit markets are pricing more risk, yet initial claims fell and unemployment did not rise over three months. The labor data give little sign of a broad rise in layoffs.
+**Bottom line** — Industrial output and real spending are above year-earlier levels. High-yield credit spreads widened and banks reported tighter standards. Payrolls are up year over year. Neither initial claims nor unemployment rose materially.
 
-**Confidence** — Moderate for current conditions. Releases cover different periods and may be revised.
+**Data coverage** — All five core areas have current readings. Release periods differ.
+
+**Labor interpretation** — No broad labor warning from this screen. Hiring and layoffs remain unverified.
 
 - Compare upcoming refinancing quotes with existing terms. Corporate spreads alone cannot determine your rate.
 - Compare recurring expenses with take-home pay and check whether cash balances or debt financed any gap.

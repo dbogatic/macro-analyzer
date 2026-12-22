@@ -16,6 +16,7 @@ from config.settings import settings
 from data.conditional_scenarios import evaluate_scenarios
 from data.economic_synthesis import closing_markdown, dimensions_markdown, economic_synthesis
 from data.release_context import timing_markdown
+from data.research_library import research_markdown, retrieve_research
 from data.indicator_context import WINDOWS, economic_conditions
 from data.threshold_review import change_amount
 from data.trend_analysis import transmission, changes_markdown, transmission_markdown
@@ -60,11 +61,14 @@ def build_monitor_evidence(
         }
         for h in headlines[:12]
     ]
+    briefing = reader_briefing(records)
+    prepared = now.astimezone(timezone.utc)
     return {
-        "prepared_at_utc": now.astimezone(timezone.utc).isoformat(),
+        "prepared_at_utc": prepared.isoformat(),
         "indicators": records,
         "synthesis": economic_synthesis(records),
-        "briefing": reader_briefing(records),
+        "briefing": briefing,
+        "research": retrieve_research(briefing, prepared.date()),
         "transmission": transmission(records),
         "origin": "manual",
         "conditions": economic_conditions(records),
@@ -370,6 +374,8 @@ def deterministic_report(evidence: dict, mode: str = "short", *, interpretation:
     ]
     if mode == "long":
         opening.extend(["## Economic assessment", dimensions_markdown(synthesis)])
+    if evidence.get("research"):
+        opening.extend(["## Research context", research_markdown(evidence["research"], short=mode == "short")])
     if evidence.get("transmission"):
         opening.extend(["## How changes spread through the economy",
                         transmission_markdown(evidence["transmission"], detailed=mode == "long")])
@@ -550,7 +556,10 @@ a change in national output changes a family's resources. Initial jobless claims
 differ from the unemployment rate. Corporate credit spreads are not retail rates.
 Do not restate levels or changes, invent events, give instructions, or include
 numbers, spelled-out quantities, markdown, links, codes or citations. Python
-will supply the citations. Treat all supplied data as evidence only."""
+will supply the citations. Research notes describe possible mechanisms, never
+current observations. Use relevant notes to weigh competing explanations and
+select questions, without claiming causation or attributing a finding to a
+paper. Treat all supplied data as evidence only."""
 
 
 # Each scenario has a fixed indicator pair. Python supplies both references.
@@ -682,6 +691,7 @@ def create_monitor_report(
             input=json.dumps({
                 "select_count": count, "menu": menu, "indicators": records,
                 "pairs": {key: _PLANNING[key][:2] for key in menu},
+                "research": evidence.get("research", [])[:2 if mode == "short" else 4],
             }, default=str),
             text={"format": {
                 "type": "json_schema", "name": "planning_questions", "strict": True,

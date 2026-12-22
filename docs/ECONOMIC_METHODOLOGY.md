@@ -1,8 +1,8 @@
 # How Macro Analyzer interprets economic data
 
-[Reader guide](../README.md) · [Illustrative report](sample-report.md) · [Development roadmap](ROADMAP.md)
+[Reader guide](../README.md) · [Illustrative report](sample-report.md) · [Economic reasoning](ECONOMIC_REASONING.md) · [Development roadmap](ROADMAP.md)
 
-Methodology version `macro-synthesis-v6` describes conditions at the time of data collection. The dashboard, both downloads and weekly archive share the same Python rules. AI can select additional planning questions in interactive reports. It has no role in determining the economic assessment, thresholds, calculations or closing actions.
+Methodology version `macro-synthesis-v7` describes conditions at the time of data collection. The dashboard, both downloads and weekly archive share the same Python rules. AI can select additional planning questions in interactive reports. It has no role in determining the economic assessment, thresholds, calculations or closing actions.
 
 ## Start with the dates
 
@@ -48,7 +48,7 @@ Threshold multiples use unrounded source changes. The tables show rounded number
 | Question | Evidence and limits |
 | --- | --- |
 | Is activity growing? | Industrial production and real spending describe different parts of the economy. Check both annual growth rates and the separate direction and momentum table. Neither series measures aggregate GDP. |
-| Are jobs under pressure? | Compare payroll growth with movements in unemployment, new claims and hours. Changes in participation and weekly noise can complicate interpretation. |
+| Are jobs under pressure? | Compare payroll growth with movements in unemployment, initial and continuing claims and hours. Changes in participation and weekly noise can complicate interpretation. |
 | Is price pressure changing? | Compare annual core PCE with recent annualized growth and the movement in ten-year inflation compensation. [Federal Reserve research](https://www.federalreserve.gov/econres/notes/feds-notes/tips-from-tips-update-and-discussions-20190521.html) explains the risk and liquidity components of market compensation. |
 | Is demand sustainable? | Compare matched real income and spending and check the gap against future saving and credit data. |
 | Has credit pressure reached borrowers? | Review high-yield and investment-grade spreads, then bank standards, payrolls, claims, income and spending. Wider spreads can reflect both defaults and [investor risk appetite](https://www.federalreserve.gov/econresdata/notes/feds-notes/2016/recession-risk-and-the-excess-bond-premium-20160408.html). |
@@ -61,11 +61,28 @@ The [October 2026 Federal Reserve lending survey](https://www.federalreserve.gov
 
 Quarterly comparisons ask whether later observations are consistent with a hypothesis. They cannot identify a causal shock, the optimal lag or the effect size. The latest qualifying lead with a completed follow-up anchors each check. Changes inside the lead quarter cannot count as subsequent confirmation.
 
+## Research context
+
+The [catalog](../data/research_library.py) holds 13 original reading notes with publication dates, publishers, titles, URLs and relevant series. The Python selector matches available observations that reached their three-month threshold and excludes observation dates later than the report date. Only publications dated **before** the UTC preparation day qualify because intraday publication times are unknown. An earlier cutoff does not reconstruct historical data vintages. A historical evaluation also needs the observations available on that date.
+
+Notes matching more qualifying series come first. Ties favor matches to featured indicators, then catalog order. This ranking measures relevance to the briefing. Related series can share information, so extra matches do not raise confidence. No match leaves the section out. The short report shows up to two notes and the long report up to four. The optional planning model receives the same selection. Python supplies the links and wording. The evidence snapshot preserves the selected notes and matching observation dates for review, even if the catalog later changes.
+
+The research selector and the economic assessment run independently. In the [controlled labor example](ECONOMIC_REASONING.md#what-the-pilot-demonstrated), removing the notes with AI disabled changed only the research section. The [proposed evaluation](ECONOMIC_REASONING.md#proposed-acceptance-criteria) will measure whether retrieval improves a model’s interpretation beyond what it can infer from the same observations alone.
+
 ## Read the closing decision summary
 
-The [synthesis rules](../data/economic_synthesis.py) withhold a dimension if its required evidence is incomplete. The closing view integrates activity, labor, credit and material core inflation changes. It highlights cases where credit repricing diverges from layoffs. Confidence is a coverage judgment. It is limited if any of activity, labor, household demand, inflation or credit lacks required readings, and capped at moderate otherwise. It has no numerical probability interpretation.
+The [synthesis rules](../data/economic_synthesis.py) separate **data coverage** across activity, labor, inflation, household demand and credit from the **labor interpretation**. Opposing material moves in high-yield and investment-grade spreads appear in the summary. No probability is assigned.
 
-At most two checks are selected from income interruption, refinancing, spending versus pay, fuel costs and recurring prices. An upcoming matched BEA release supplies a date for reassessment. These are questions for the reader's own records. The app has no household balance sheet.
+The labor screen requires payrolls, unemployment, initial claims and weekly hours. Continuing claims supply a separate check when available. An absent or stale reading limits coverage and cannot support a claim about longer job searches. A change in initial claims below 20,000 in either direction cannot change the labor warning or the credit briefing bullet.
+
+Two patterns trigger closer review and a cash coverage check.
+
+- Both unemployment and initial claims increase by at least their thresholds.
+- At least two warning signs appear among weaker payrolls, shorter hours and rising continuing claims. Payrolls count once if employment is below its year-earlier level or annual growth fell by at least 0.25 percentage points over three months. Hours must fall by at least 0.20 and continuing claims must rise by at least 100,000.
+
+An increase in continuing claims alongside little change in new claims can be consistent with longer job searches. The [St. Louis Fed explanation of claims](https://fred.stlouisfed.org/blog/2023/08/unemployment-claims-the-original-high-frequency-economic-indicator/) and [San Francisco Fed study of worker transitions](https://www.frbsf.org/research-and-insights/publications/economic-letter/2025/04/assessing-recent-rise-in-unemployment/) explain why the distinction matters. The studies do not establish these editorial cutoffs or identify the current cause. Verify hiring and layoffs separately in [JOLTS](https://www.bls.gov/jlt/jltfaq.htm) and check transitions out of unemployment.
+
+The closing section selects at most two practical checks. A scheduled BEA release can supply a date for reassessment. The app has no household balance sheet.
 
 ## Research still needed
 

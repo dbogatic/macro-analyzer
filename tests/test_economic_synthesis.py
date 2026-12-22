@@ -32,7 +32,7 @@ def test_reports_end_with_the_same_reproducible_assessment(mode):
     assert result == evidence["synthesis"]
     report, _ = create_monitor_report(evidence, mode=mode, use_ai=False)
     assert report.endswith(closing_markdown(result))
-    assert "credit" in result["assessment"].lower() and "claims fell" in result["assessment"]
+    assert "credit" in result["assessment"].lower() and "Neither initial claims nor unemployment rose materially" in result["assessment"]
     assert "scheduled BEA release for November 2026" in result["watch"]
     assert "3.63%" in result["dimensions"]["Inflation"]["detail"]
     assert result["dimensions"]["Monetary policy"]["usable"] is False
@@ -55,7 +55,7 @@ def test_stale_or_misaligned_data_cannot_drive_household_conclusion():
     data[1]["observation_date"] = "2026-09-01"
     result = economic_synthesis(data)
     assert not result["dimensions"]["Household demand"]["usable"]
-    assert "Limited" in result["confidence"]
+    assert "Limited" in result["coverage"]
     data[0]["status"] = "stale"
     result = economic_synthesis(data)
     assert not result["dimensions"]["Activity"]["usable"]
@@ -66,10 +66,70 @@ def test_stale_or_misaligned_data_cannot_drive_household_conclusion():
 def test_missing_inputs_and_adverse_labor_case():
     result = economic_synthesis([])
     assert all(not item["usable"] for item in result["dimensions"].values())
-    assert "Limited" in result["confidence"]
+    assert "Limited" in result["coverage"]
     data = readings()
     data[3]["change_3m"] = .3
     data[4]["change_3m"] = 25000
     result = economic_synthesis(data)
     assert "rising claims" in result["assessment"]
     assert "liquid savings" in result["actions"][0]
+
+
+def test_divergent_labor_signals_and_reversal():
+    stable = readings() + [row("CCSA", 1750000, -30000, unit="claims")]
+    base = economic_synthesis(stable)
+    changes = {"PAYEMS": (-1.5, -2), "AWHAETP": (33.5, -.9), "CCSA": (2150000, 400000)}
+    stressed = [dict(r, value=changes[r["series_id"]][0], change_3m=changes[r["series_id"]][1])
+                if r["series_id"] in changes else r for r in stable]
+    result = economic_synthesis(stressed)
+    assert "Payrolls fell year over year" in result["assessment"]
+    assert "weekly hours fell" in result["assessment"] and "continuing claims rose" in result["assessment"]
+    assert "Longer job searches" in result["assessment"] and "JOLTS" in result["watch"]
+    assert "liquid savings" in result["actions"][0]
+    assert base["coverage"] == result["coverage"]
+    assert base["labor_interpretation"] != result["labor_interpretation"]
+    stressed[-1]["status"] = "stale"
+    partial = economic_synthesis(stressed)
+    assert "continuing claims" in partial["coverage"]
+    assert "Longer job searches" not in partial["assessment"]
+    assert "hours fell" in partial["assessment"]
+    for r in stressed:
+        if r["series_id"] in changes:
+            r["change_3m"] *= -1
+            r["value"] = abs(r["value"])
+            r["status"] = "available"
+    recovered = economic_synthesis(stressed)
+    assert "liquid savings" not in recovered["actions"][0]
+    assert "Longer job searches" not in recovered["assessment"]
+
+
+def test_small_claims_movements_cannot_flip_headline_or_credit_takeaway():
+    def outputs(delta):
+        rows = readings()
+        rows[4]["change_3m"] = delta
+        s = economic_synthesis(rows)
+        return s["assessment"], s["actions"], s["watch"], reader_briefing(rows)["findings"][0]["takeaway"]
+    assert outputs(-19999) == outputs(-1) == outputs(0) == outputs(1) == outputs(19999)
+    assert outputs(-20000) != outputs(0) != outputs(20000)
+
+
+def test_weaker_growth_is_not_a_payroll_decline_and_missing_release_limits_conclusion():
+    rows = readings()
+    rows[5].update(value=.4, change_3m=-.3)
+    result = economic_synthesis(rows)
+    assert "Annual payroll growth slowed" in result["assessment"]
+    assert "Payrolls fell" not in result["assessment"]
+    assert "liquid savings" not in result["actions"][0]
+    rows[5]["status"] = "stale"
+    incomplete = economic_synthesis(rows)
+    assert "Incomplete labor data" in incomplete["assessment"]
+    assert "Labor" in incomplete["coverage"]
+
+
+def test_credit_divergence_is_visible_in_the_headline():
+    rows = readings()
+    rows[-2]["change_3m"] = -.6
+    rows[-1]["value"] = -20
+    result = economic_synthesis(rows)
+    assert "credit markets disagree" in result["assessment"]
+    assert "easier standards" in result["assessment"]

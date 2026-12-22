@@ -4,7 +4,7 @@ Macro Analyzer is a Streamlit research dashboard for tracking U.S. economic cond
 
 **[Read a sample long report](docs/sample-report.md)** · See how rising credit spreads, stronger production and a proposed port restriction appear in a report built from fictional data.
 
-[Quick start](#quick-start) · [Economic methodology](docs/ECONOMIC_METHODOLOGY.md) · [Current capabilities](#current-capabilities) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing) · [Development plan](#development-plan)
+[Quick start](#quick-start) · [Economic methodology](docs/ECONOMIC_METHODOLOGY.md) · [Economic reasoning](docs/ECONOMIC_REASONING.md) · [Current capabilities](#current-capabilities) · [News and reports](#news-and-reports) · [PostgreSQL archive](#postgresql-archive) · [Indicator reference](#indicator-reference) · [Testing](#testing) · [Development plan](#development-plan)
 
 ## Current capabilities
 
@@ -24,9 +24,9 @@ For example, a widening credit spread and falling unemployment claims can coexis
 
 ## Development plan
 
-**Known limitation.** When credit spreads widen, falling initial claims and stable unemployment can dominate the headline. In a simulated stress test, weaker payrolls, shorter hours and rising continuing claims changed the detailed labor assessment while the closing summary and actions stayed the same. Read the labor and credit evidence together, especially when they disagree. The confidence label measures data coverage.
+**Research pilot.** The [local library](data/research_library.py) links material indicator changes to 13 curated research notes. See [Research context in the sample report](docs/sample-report.md#research-context). Python determines the executive assessment and closing actions. The optional AI uses the selected notes for planning questions and possible explanations.
 
-The next development cycle will test how the briefing handles conflicting evidence. Later work will evaluate thresholds and transmission lags using past releases, track open questions across reports and test household scenarios. See the [roadmap and acceptance criteria](docs/ROADMAP.md#next-development-cycle).
+In a [simulated labor test](docs/ECONOMIC_REASONING.md#what-the-pilot-demonstrated), removing research left the conclusions unchanged. The next step is to test whether access to research helps a model recognize conflicting signals and identify the evidence that would resolve them. See the [comparison plan](docs/ECONOMIC_REASONING.md#proposed-acceptance-criteria) and [development roadmap](docs/ROADMAP.md#next-development-cycle).
 
 ## Quick start
 
@@ -83,7 +83,7 @@ Open the URL printed in the terminal, typically [localhost:8501](http://localhos
 
 ## Reading the briefing
 
-Read the **Executive summary** for the economic assessment and **Decisions and next checks** for the confidence judgment, up to two practical checks and evidence that could change the assessment. The [methodology](docs/ECONOMIC_METHODOLOGY.md) documents the limits of each interpretation.
+Read the **Executive summary** for the economic assessment and **Decisions and next checks** for data coverage, limits on the labor interpretation, up to two practical checks and evidence that could change the assessment. The [methodology](docs/ECONOMIC_METHODOLOGY.md) documents the limits of each interpretation.
 
 The dashboard and both downloads use the [same rules](data/reader_briefing.py), even with AI disabled and an empty archive. A move qualifies when its absolute three-month change reaches the threshold below. The top three are ordered by the size of the change divided by that threshold. Ties follow table order. These editorial choices have no validated predictive meaning. The complete indicator table remains available even when no move qualifies.
 
@@ -96,13 +96,15 @@ The dashboard and both downloads use the [same rules](data/reader_briefing.py), 
 | Regular gasoline | USD 0.25 per gallon | Compare with the direction of Brent crude. |
 | 30-year mortgage rate | 0.25 percentage points | Compare with the direction of the ten-year Treasury yield. |
 
-The first comparison in each row drives the headline interpretation. The other checks show where that reading holds up or breaks down. Expected directions reverse for a falling lead. Bank standards use the survey’s net share with a ±5% neutral band. Other checks use direction at two decimal places, so a small move can agree without qualifying for a headline. Related series can share inputs. Agreement across series establishes neither independence nor cause. Dates identify observations and can differ across releases. Missing or stale readings cannot confirm a trend.
+The first comparison in each row drives the corresponding briefing bullet. A change of fewer than 20,000 initial claims stays below the threshold for the credit comparison. The other checks show where that reading holds up or breaks down. Expected directions reverse for a falling lead. Bank standards use the survey’s net share with a ±5% neutral band. Remaining checks use direction at two decimal places, so a small move can agree without qualifying for a headline. Related series can share inputs. Agreement across series establishes neither independence nor cause. Dates identify observations and can differ across releases. Missing or stale readings cannot confirm a trend.
 
 The personal finance examples hold usage or borrowing constant. Fuel costs assume 50 gallons a month. Mortgage payments compare two new, fully amortizing USD 100,000 loans over 360 monthly payments at the two national rates. Only principal and interest enter the calculation. Taxes, insurance, fees and individual quotes can differ. See the [CFPB explanation of mortgage payments](https://www.consumerfinance.gov/ask-cfpb/how-does-paying-down-a-mortgage-work-en-1943/) and the [SEC guide to bond pricing](https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-86).
 
 ### Material changes and follow-up quarters
 
 The [report glossary](docs/sample-report.md#glossary) explains percentage points, basis points and the five-year comparisons. In Streamlit, open **Glossary of terms and units** under the three-month briefing.
+
+When a move matches the library, open **Research behind the indicators** in Streamlit or **Research context** in a report. The short report includes up to two notes and the long report up to four. Each links to the original publication and names the series that prompted it. The [selection rules](docs/ECONOMIC_METHODOLOGY.md#research-context) run locally without an API key or database extension.
 
 Open **Material changes across indicators** for all 25 [thresholds](data/trend_analysis.py). The six lead indicators above have detailed interpretations. The [additional moves table](docs/sample-report.md#other-moves-worth-reviewing) shows every other qualifying change, including leads outside the top three. Related oil prices share one interpretation, with a separate check on what the news index can establish. The long report includes the full screen. The **materiality threshold** is a fixed editorial choice for each series. A **threshold multiple** of 2× means the absolute three-month change was twice that limit. Even a large move in a news index measures coverage, without establishing a disruption.
 
@@ -187,7 +189,7 @@ The experimental policy screen looks for an actor and decision in the same cited
 ### Reading an AI-assisted report
 
 - `D` references identify indicator observations, `N` references identify news articles, and `E` labels identify events within a report. Follow the links in the source index to review the evidence.
-- Python formats the economic figures and attaches references to indicator pairs. The **AI-assisted analysis and planning questions** option lets the model select questions and explain possible links between pairs of indicators. Each explanation must mention both subjects and pass a plain-text screen for unsupported personal claims, numbers and other series. If it fails, a labeled standard explanation replaces it. Fixed household checks identify what records to consult before making any inference about cash coverage, refinancing or expenses. Check the reasoning against the cited series. The model has no household balance sheet or income history.
+- Python formats the economic figures and attaches references to indicator pairs. The **AI-assisted analysis and planning questions** option sends the selected research notes with available indicator data and lets the model select questions and explain possible links between pairs of indicators. Each explanation must mention both subjects and pass a plain-text screen for unsupported personal claims, numbers and other series. If it fails, a labeled standard explanation replaces it. Fixed household checks identify what records to consult before making any inference about cash coverage, refinancing or expenses. Check the reasoning against the cited series. The model has no household balance sheet or income history.
 - Disabling that option still allows automatic news and policy screening when the relevant keys are configured. These steps send article excerpts and selected evidence to OpenAI. Leave `OPENAI_API_KEY` empty to use the monitor without OpenAI calls.
 - If an AI request fails, the monitor can still produce a deterministic report. An empty news sample provides no assurance that risks are absent.
 

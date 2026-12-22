@@ -33,7 +33,7 @@ def archive_access_allowed(
 
 
 SCHEMA_VERSION = 1
-METHODOLOGY_VERSION = "macro-synthesis-v6"
+METHODOLOGY_VERSION = "macro-synthesis-v7"
 REPORT_MODES = ("short", "long")
 REPORT_METHODS = ("deterministic", "ai_draft", "deterministic_fallback")
 
