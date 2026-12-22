@@ -46,20 +46,20 @@ def test_each_direction_at_boundary_and_partial_data(theme, direction):
     assert set(finding["checks"]) == {"Missing"}
     assert all(finding[field] for field in ("economy", "markets", "household", "watch"))
     code, _, sign = theme.checks[0]
-    check = row(code, sign * direction)
+    check = row(code, sign * direction * (20_000 if code == "ICSA" else 1))
     expected = theme.aligned.format(direction="higher" if sign * direction > 0 else "lower")
     assert reader_briefing(data + [check])["findings"][0]["takeaway"] == expected
 
 
 def test_credit_conflict_freshness_and_flat_checks():
     data = [row("BAMLH0A0HYM2", .75), row("BAMLC0A0CM", .15),
-            row("ICSA", -15000, 190000), row("DRTSCILM", .001),
+            row("ICSA", -25000, 190000), row("DRTSCILM", .001),
             row("PCEC96", -2, status="stale")]
     finding, = reader_briefing(data)["findings"]
     assert "conflicting" in finding["takeaway"]
     checks = finding["checks"]
     assert "Investment-grade" in checks["Consistent"][0]
-    assert "-15,000 claims" in checks["Contrary"][0]
+    assert "-25,000 claims" in checks["Contrary"][0]
     assert "bank tightening" in checks["Flat"][0]
     assert checks["Missing"] == ["Real spending growth (stale)"]
 

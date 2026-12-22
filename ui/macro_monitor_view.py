@@ -1,12 +1,15 @@
 """Primary Streamlit macro monitoring view: published FRED series, no probabilities."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 from data.economic_synthesis import closing_markdown, dimensions_markdown, economic_synthesis
 from data.release_context import timing_markdown
+from data.research_library import research_markdown, retrieve_research
 from data.trend_analysis import changes_markdown, transmission, transmission_markdown
 from data.reader_briefing import GLOSSARY_MARKDOWN, briefing_markdown, reader_briefing
 from data.indicator_context import WINDOWS, economic_conditions
@@ -106,6 +109,10 @@ def render_monitor(items: list[dict]) -> None:
         st.subheader("Three-month briefing")
         briefing = reader_briefing(items)
         st.markdown(briefing_markdown(briefing))
+        notes = retrieve_research(briefing, datetime.now(timezone.utc).date())
+        if notes:
+            with st.expander("Research behind the indicators"):
+                st.markdown(research_markdown(notes))
         with st.expander("Glossary of terms and units"):
             st.markdown(GLOSSARY_MARKDOWN)
         with st.expander("Material changes across indicators"):

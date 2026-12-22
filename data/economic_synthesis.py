@@ -48,17 +48,56 @@ def _activity(production, spending):
     return view, evidence, "Check the next spending and production releases. These two series alone cannot establish GDP growth."
 
 
-def _labor(jobs, unemployment, claims, hours):
-    if jobs["value"] > 0 and unemployment["change_3m"] <= 0 and claims["change_3m"] <= 0:
-        view = "Payrolls are up year over year with no rise in claims or unemployment"
-    elif _movement(unemployment) > 0 and _movement(claims) > 0:
-        view = "Unemployment and new claims point to rising labor pressure"
+def _labor(jobs, unemployment, claims, hours, continuing=None):
+    new_claims, jobless = _movement(claims), _movement(unemployment)
+    continued = _movement(continuing) if continuing else None
+    shorter = _movement(hours) < 0
+    payroll = _movement(jobs)
+    falling_jobs = round(jobs["value"], 2) < 0
+    evidence = (f"Payroll growth {jobs['value']:.2f}% YoY ({jobs['change_3m']:+.2f} pp over three months). "
+                f"Over three months unemployment moved {unemployment['change_3m']:+.2f} pp, "
+                f"initial claims {claims['change_3m']:+,.0f} and weekly hours {hours['change_3m']:+.2f}.")
+    evidence += (f" Continuing claims moved {continuing['change_3m']:+,.0f}."
+                 if continuing else " A current comparison for continuing claims is missing.")
+
+    # A change in payroll growth is distinct from a decline in the level of employment.
+    weak = []
+    if falling_jobs:
+        weak.append("payrolls fell year over year")
+    elif payroll < 0:
+        weak.append("annual payroll growth slowed")
+    if shorter:
+        weak.append("weekly hours fell")
+    if continued == 1:
+        weak.append("continuing claims rose")
+
+    watch = "Compare the next payroll and hours data with initial and continuing claims."
+    if new_claims > 0 and jobless > 0:
+        view = "Rising unemployment and rising claims point to broader labor pressure"
+        risk = True
+    elif len(weak) >= 2:
+        facts = ", ".join(weak[:-1]) + " and " + weak[-1]
+        view = facts[0].upper() + facts[1:] + ". "
+        if new_claims <= 0 and continued == 1:
+            view += ("Initial claims show no material increase. Longer job searches could explain the divergence, "
+                     "but hiring and layoffs need separate checks")
+        elif continued == -1:
+            view += "Falling continuing claims complicate the case for weaker labor demand"
+        else:
+            view += "Labor demand may be weakening. The cause remains uncertain"
+        watch = ("Compare hires and layoffs in the next Job Openings and Labor Turnover Survey (JOLTS). "
+                 "A rebound in hours and hiring with fewer continuing claims would ease concern.")
+        risk = True
     else:
-        view = "Labor indicators give a mixed signal"
-    evidence = (f"Payroll growth {jobs['value']:.2f}% YoY. Over three months unemployment moved "
-                f"{unemployment['change_3m']:+.2f} pp, claims {claims['change_3m']:+,.0f} "
-                f"and weekly hours {hours['change_3m']:+.2f}.")
-    return view, evidence, "Check whether claims and unemployment rise together as hours fall. One weekly reading can be noisy."
+        risk = False
+        if weak or new_claims > 0 or jobless > 0:
+            signal = weak[0] if weak else ("initial claims rose" if new_claims > 0 else "unemployment rose")
+            view = signal.capitalize() + ". Check the next release before inferring broad labor weakness"
+        elif round(jobs["value"], 2) > 0:
+            view = "Payrolls are up year over year. Neither initial claims nor unemployment rose materially"
+        else:
+            view = "Labor indicators give a mixed signal"
+    return view, evidence, watch, risk
 
 
 def _inflation(core, breakeven):
@@ -85,8 +124,8 @@ def _demand(spending, income):
 def _credit(high, grade, survey):
     direction = _movement(high)
     bank = 1 if survey["value"] > 5 else -1 if survey["value"] < -5 else 0
-    bond = {1: "High-yield spreads widened", -1: "High-yield spreads narrowed",
-            0: "High-yield spread changes remain below threshold"}[direction]
+    bond = {1: "High-yield credit spreads widened", -1: "High-yield credit spreads narrowed",
+            0: "High-yield credit spread changes remain below threshold"}[direction]
     banks = {1: "banks reported tighter standards", -1: "banks reported easier standards",
              0: "banks reported broadly unchanged standards"}[bank]
     evidence = (f"Three-month changes were {100 * high['change_3m']:+.0f} bp in high yield and "
@@ -137,6 +176,7 @@ DIMENSIONS = (
 def economic_synthesis(records):
     data = {r["series_id"]: r for r in records if r.get("series_id") and _available(r)}
     dimensions = {}
+    labor_risk = False
     for name, codes, interpret in DIMENSIONS:
         missing = [c for c in codes if c not in data]
         rows = [data[c] for c in codes if c in data]
@@ -144,6 +184,10 @@ def economic_synthesis(records):
             missing = ["matching income and spending months"]
         if missing:
             view, detail, watch = "Insufficient evidence", "Missing or unmatched " + ", ".join(missing), "Recheck after the next release."
+        elif name == "Labor":
+            if "CCSA" in data:
+                rows.append(data["CCSA"])
+            view, detail, watch, labor_risk = interpret(*rows)
         else:
             view, detail, watch = interpret(*rows)
         dimensions[name] = dict(view=view, detail=detail, watch=watch, usable=not missing,
@@ -159,36 +203,39 @@ def economic_synthesis(records):
     headline = []
     if usable("Activity"):
         headline.append(dimensions["Activity"]["view"] + ".")
-    if usable("Credit") and usable("Labor") and _movement(data["BAMLH0A0HYM2"]) > 0:
-        if data["ICSA"]["change_3m"] < 0 and data["UNRATE"]["change_3m"] <= 0:
-            headline.append("Credit markets are pricing more risk, yet initial claims fell and unemployment did not rise "
-                            "over three months. The labor data give little sign of a broad rise in layoffs.")
-        elif _movement(data["ICSA"]) > 0 and _movement(data["UNRATE"]) > 0:
-            headline.append("Wider credit spreads now coincide with rising claims and unemployment, "
-                            "raising concern about household income.")
-        else:
-            headline.append("Credit spreads widened. Labor indicators give a mixed reading on the risk to paychecks.")
-    else:
-        if usable("Credit"):
-            headline.append(dimensions["Credit"]["view"] + ".")
-        if usable("Labor"):
-            headline.append(dimensions["Labor"]["view"] + ".")
+    if usable("Credit"):
+        headline.append(dimensions["Credit"]["view"] + ".")
+        high, grade = _movement(data["BAMLH0A0HYM2"]), _movement(data["BAMLC0A0CM"])
+        if high * grade < 0:
+            headline.append("Investment-grade spreads moved the other way, so credit markets disagree.")
+    if usable("Labor"):
+        headline.append(dimensions["Labor"]["view"] + ".")
+    elif "ICSA" in data or "PAYEMS" in data:
+        headline.append("Incomplete labor data limit the assessment of employment risk.")
     if usable("Inflation") and _movement(data["PCEPILFE"]):
         headline.append(dimensions["Inflation"]["view"] + f" to {data['PCEPILFE']['value']:.2f}% year over year.")
     if not headline:
         headline.append("The available evidence does not support a broad economic conclusion.")
     evidence = " ".join(headline)
 
-    # Confidence concerns coverage of this description, never forecast accuracy.
+    # Coverage and the interpretation of labor evidence answer different questions.
     missing = [name for name in ("Activity", "Labor", "Inflation", "Household demand", "Credit") if not usable(name)]
-    confidence = ("Limited. Incomplete evidence for " + ", ".join(missing) + "." if missing else
-                  "Moderate for current conditions. Releases cover different periods and may be revised.")
+    if usable("Labor") and "CCSA" not in data:
+        missing.append("continuing claims")
+    coverage = ("Limited. Incomplete evidence for " + ", ".join(missing) + "." if missing else
+                "All five core areas have current readings. Release periods differ.")
+    if not usable("Labor"):
+        interpretation = "Insufficient labor evidence to assess hiring conditions."
+    elif labor_risk:
+        interpretation = "Labor pressure warrants review. The evidence cannot distinguish slower hiring from increased layoffs."
+    else:
+        interpretation = "No broad labor warning from this screen. Hiring and layoffs remain unverified."
     actions = []
     if usable("Credit") and _movement(data["BAMLH0A0HYM2"]):
         actions.append("Compare upcoming refinancing quotes with existing terms. Corporate spreads alone cannot determine your rate.")
     if usable("Household demand") and data["PCEC96"]["value"] > data["DSPIC96"]["value"]:
         actions.append("Compare recurring expenses with take-home pay and check whether cash balances or debt financed any gap.")
-    if usable("Labor") and _movement(data["ICSA"]) > 0:
+    if labor_risk:
         actions.insert(0, "Estimate how long liquid savings cover essential bills under a temporary loss of pay.")
     if usable("Energy") and _movement(data["GASREGW"]):
         actions.append("Multiply the local price change by monthly gallons before revising the fuel budget.")
@@ -197,7 +244,9 @@ def economic_synthesis(records):
     if not actions:
         actions.append("Verify release dates and personal exposures before changing budget assumptions.")
 
-    if usable("Labor") and usable("Credit") and _movement(data["BAMLH0A0HYM2"]) > 0:
+    if labor_risk:
+        watch = dimensions["Labor"]["watch"]
+    elif usable("Labor") and usable("Credit") and _movement(data["BAMLH0A0HYM2"]) > 0:
         watch = ("Rising unemployment and claims alongside tighter bank standards would strengthen the credit warning. "
                  "Narrower spreads and stable hiring would weaken it.")
     else:
@@ -208,7 +257,8 @@ def economic_synthesis(records):
         due, period = scheduled[0]
         month = date.fromisoformat(period).strftime("%B %Y")
         watch = f"On {due}, check the scheduled BEA release for {month} income, spending and core prices. " + watch
-    return dict(dimensions=dimensions, assessment=evidence, confidence=confidence, actions=actions[:2], watch=watch)
+    return dict(dimensions=dimensions, assessment=evidence, coverage=coverage,
+                labor_interpretation=interpretation, actions=actions[:2], watch=watch)
 
 
 def dimensions_markdown(result):
@@ -221,10 +271,15 @@ def dimensions_markdown(result):
 
 
 def closing_markdown(result):
+    if "coverage" in result:
+        qualifications = [f"**Data coverage** — {result['coverage']}",
+                          f"**Labor interpretation** — {result['labor_interpretation']}"]
+    else:
+        qualifications = [f"**Confidence** — {result['confidence']}"]
     return "\n\n".join([
         "## Decisions and next checks",
         f"**Bottom line** — {result['assessment']}",
-        f"**Confidence** — {result['confidence']}",
+        *qualifications,
         "\n".join(f"- {action}" for action in result["actions"]),
         f"**Reassess** — {result['watch']}",
     ])

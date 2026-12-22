@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 
-from data.trend_analysis import LIMITS, material_changes
+from data.trend_analysis import LIMITS, material_changes, multiple
 from data.threshold_review import METHODOLOGY, additional_markdown, lead_context
 
 
@@ -173,6 +173,9 @@ def _check(row, label, expected):
         period = (row.get("timing") or {}).get("period", row["observation_date"])
         state = "Flat" if abs(share) <= 5 else "Consistent" if share * expected > 0 else "Contrary"
         return state, f"{_link(label, row)} {share:.2f}% net ({period})"
+    if row["series_id"] == "ICSA" and multiple(row["change_3m"], LIMITS["ICSA"]) < 1:
+        return "Below threshold", (f"{_link(label, row)} {_amount(row['change_3m'], row['unit'], change=True)} "
+                                   f"({row['observation_date']})")
     move = round(row["change_3m"], 2) or 0.0
     state = "Flat" if not move else "Consistent" if move * expected > 0 else "Contrary"
     return state, (f"{_link(label, row)} {_amount(move, row['unit'], change=True)} "
@@ -284,7 +287,7 @@ def briefing_markdown(briefing: dict) -> str:
         lines.append(METHODOLOGY)
     for f in findings:
         checks = " · ".join(f"**{state}** — {', '.join(f['checks'][state])}"
-                            for state in ("Consistent", "Contrary", "Flat", "Missing")
+                            for state in ("Consistent", "Contrary", "Below threshold", "Flat", "Missing")
                             if state in f["checks"])
         lines.extend([
             f"### {f['name']}", f["evidence"], checks,
@@ -294,6 +297,7 @@ def briefing_markdown(briefing: dict) -> str:
     if findings:
         total = briefing["qualified"]
         scope = f"The top three of {total} qualifying lead indicators are" if total > 3 else "Lead indicators are"
-        lines.append(f"*{scope} ranked by size relative to each threshold. Bank standards use the survey’s net share with a ±5% neutral band. Other checks compare directions "
+        lines.append(f"*{scope} ranked by size relative to each threshold. Bank standards use a ±5% neutral band. "
+                     f"Initial claims must move by at least {LIMITS['ICSA']:,}. Other checks compare directions "
                      "at different dates. They cannot establish causation. pp means percentage points.*")
     return "\n\n".join(lines)

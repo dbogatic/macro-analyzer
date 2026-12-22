@@ -25,11 +25,18 @@ The [economic methodology](ECONOMIC_METHODOLOGY.md) describes the release calend
 
 ## Next development cycle
 
-1. **Reconcile conflicting labor and credit signals.** In a synthetic sensitivity check, payroll growth fell to −1.5% year over year, weekly hours dropped to 33.5 and continuing claims rose to 2.15 million. Initial claims and unemployment were held fixed. The labor assessment changed, but the headline, confidence, actions and reassessment criteria stayed unchanged. Add this case to the regression suite. Require the summary to surface material disagreement, explain how hiring and layoffs can diverge, and distinguish data coverage from confidence in the interpretation. Also test a reversal, a single noisy series and a missing release.
-2. **Validate thresholds and transmission periods.** Use release vintages, predefined outcomes, time-ordered holdouts and uncertainty estimates. Assess alternative lags for each channel. Weekly price transmission and quarterly bank surveys require different horizons.
-3. **Evaluate the briefing across releases.** Review headline selection during quiet periods, abrupt changes and revisions. Record missed developments, false alarms, reading time and whether readers can reproduce each finding. Document release lags and revision practices before tuning the editorial thresholds.
-4. **Distinguish fresh evidence from recurring trends.** Show when a headline first appeared, which observation changed and which checks still await a release. Preserve prior explanations. Separate a revised baseline from a genuinely new observation.
-5. **Trace credit pressure further.** Compare the quarterly checks with actual release vintages and evaluate different lag lengths. Identify shared inputs and coverage gaps. Evaluate building permits and delinquencies if they answer separate questions.
+The [research pilot](ECONOMIC_REASONING.md#what-the-pilot-demonstrated) established a baseline. Removing retrieval from the deterministic labor example changed only the research section. The [labor tests](../tests/test_economic_synthesis.py) cover the revised assessment rules. The [research tests](../tests/test_research_library.py) cover source selection and the simulated model request.
+
+1. **Find and review research.** Start with labor and credit questions the current catalog cannot answer. Record source dates, scope and limitations. Compare indicator matching with keyword search and evaluate PostgreSQL with pgvector if relevant sources remain hard to find.
+2. **Test competing explanations.** Build a separate analyst draft that cites supporting and conflicting evidence, names unresolved questions and identifies a release that could change the conclusion. Retain the existing assessment as the fallback.
+3. **Measure the contribution of research.** Compare the deterministic baseline with model drafts generated with and without research on identical releases. Publish the comparison against the [proposed acceptance criteria](ECONOMIC_REASONING.md#proposed-acceptance-criteria) before changing the default briefing.
+
+## Historical validation and follow-up
+
+1. **Validate thresholds and transmission periods.** Use release vintages, predefined outcomes, time-ordered holdouts and uncertainty estimates. Assess alternative lags for each channel. Weekly price transmission and quarterly bank surveys require different horizons.
+2. **Evaluate the briefing across releases.** Review headline selection during quiet periods, abrupt changes and revisions. Record missed developments, false alarms, reading time and whether readers can reproduce each finding. Document release lags and revision practices before tuning the editorial thresholds.
+3. **Distinguish fresh evidence from recurring trends.** Show when a headline first appeared, which observation changed and which checks still await a release. Preserve prior explanations. Separate a revised baseline from a genuinely new observation.
+4. **Trace credit pressure further.** Compare the quarterly checks with actual release vintages and evaluate different lag lengths. Identify shared inputs and coverage gaps. Evaluate building permits and delinquencies if they answer separate questions.
 
 ## Subsequent milestones
 
