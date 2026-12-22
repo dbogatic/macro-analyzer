@@ -8,7 +8,7 @@ import streamlit as st
 from data.economic_synthesis import closing_markdown, dimensions_markdown, economic_synthesis
 from data.release_context import timing_markdown
 from data.trend_analysis import changes_markdown, transmission, transmission_markdown
-from data.reader_briefing import briefing_markdown, reader_briefing
+from data.reader_briefing import GLOSSARY_MARKDOWN, briefing_markdown, reader_briefing
 from data.indicator_context import WINDOWS, economic_conditions
 
 
@@ -106,6 +106,8 @@ def render_monitor(items: list[dict]) -> None:
         st.subheader("Three-month briefing")
         briefing = reader_briefing(items)
         st.markdown(briefing_markdown(briefing))
+        with st.expander("Glossary of terms and units"):
+            st.markdown(GLOSSARY_MARKDOWN)
         with st.expander("Material changes across indicators"):
             st.markdown(changes_markdown(briefing["changes"]))
         channels = transmission(items)

@@ -2,7 +2,7 @@
 
 > **Sample report** · All observations, dates and events in this example are fictional. The links identify the real indicator definitions. The example uses the long report template with simulated evidence and no AI calls.
 
-[Back to Macro Analyzer](../README.md) · [Event review](#macro-shock-intelligence) · [Interpretation](#how-the-signals-fit-together) · [Sources](#sources)
+[Back to Macro Analyzer](../README.md) · [Event review](#macro-shock-intelligence) · [Interpretation](#how-the-signals-fit-together) · [Glossary](#glossary) · [Sources](#sources)
 
 *Prepared 2025-06-16T12:00:00+00:00 (UTC). Research/education only.*
 
@@ -458,6 +458,21 @@ Release dates differ across indicators. A price change alone cannot establish th
 - [N2] Check operator or port notices and independent vessel transit or diversion data.
 
 - E1 · Check U.S. import lead times and factory output for supply interruptions.
+
+## Glossary
+
+| Term | How to read it |
+| --- | --- |
+| **pp** · percentage points | Subtract the earlier rate from the latest rate. A rise from 4% to 5% is **+1 pp**, a **25% increase** relative to the starting rate. |
+| **bp** · basis points | 100 basis points equal 1 pp. A rate increase of 25 bp takes 4% to 4.25%. |
+| **YoY**, **MoM**, **QoQ** | Year over year compares with the same period a year earlier. Month over month and quarter over quarter compare with the previous month or quarter. |
+| **Latest 3M**, **Prior 3M** | The change over the latest three months and the change over the three months immediately before them. |
+| **Materiality threshold (±)** | The minimum move in either direction that flags an indicator for review. A multiple of 2× means the move was twice that size. |
+| **Earlier 5y**, **Recent 5y** | Two consecutive five-year periods before the latest move, older first. **3/20** means the indicator met or exceeded its threshold in 3 of 20 observed quarters. |
+| **Historical frequency** | The share of past quarters with a move at least as large as the current move in either direction. |
+| **Core PCE inflation** | The percentage change in the personal consumption expenditures price index excluding food and energy. |
+| **NFCI** | The Chicago Fed’s National Financial Conditions Index. Positive values mean tighter conditions than average. Negative values mean looser conditions. |
+| **Energy prices** | USD means U.S. dollars. Oil is priced per barrel (bbl), gasoline per gallon (gal) and natural gas per million British thermal units (MMBtu). WTI is West Texas Intermediate crude oil. |
 
 ## Sources and methodology
 

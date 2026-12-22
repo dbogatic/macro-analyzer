@@ -102,6 +102,8 @@ The personal finance examples hold usage or borrowing constant. Fuel costs assum
 
 ### Material changes and follow-up quarters
 
+The [report glossary](docs/sample-report.md#glossary) explains percentage points, basis points and the five-year comparisons. In Streamlit, open **Glossary of terms and units** under the three-month briefing.
+
 Open **Material changes across indicators** for all 25 [thresholds](data/trend_analysis.py). The six lead indicators above have detailed interpretations. The [additional moves table](docs/sample-report.md#other-moves-worth-reviewing) shows every other qualifying change, including leads outside the top three. Related oil prices share one interpretation, with a separate check on what the news index can establish. The long report includes the full screen. The **materiality threshold** is a fixed editorial choice for each series. A **threshold multiple** of 2× means the absolute three-month change was twice that limit. Even a large move in a news index measures coverage, without establishing a disruption.
 
 - **Emerging** means the latest absolute change reached the threshold after a smaller move. **Persistent** requires two qualifying moves in the same direction. **Changed direction** requires two qualifying moves in opposite directions. **Fading** means the second move is below the threshold. Missing prior data cannot establish a transition.

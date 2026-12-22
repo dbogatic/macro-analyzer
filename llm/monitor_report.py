@@ -19,7 +19,7 @@ from data.release_context import timing_markdown
 from data.indicator_context import WINDOWS, economic_conditions
 from data.threshold_review import change_amount
 from data.trend_analysis import transmission, changes_markdown, transmission_markdown
-from data.reader_briefing import briefing_markdown, reader_briefing
+from data.reader_briefing import GLOSSARY_MARKDOWN, briefing_markdown, reader_briefing
 from llm.evidence_shock import us_transmission, with_watchlist
 
 
@@ -359,7 +359,7 @@ def deterministic_report(evidence: dict, mode: str = "short", *, interpretation:
     synthesis = evidence.get("synthesis") or economic_synthesis(evidence["indicators"])
     opening = [
         f"# Macro Risk Monitor — {mode.title()} Research Report",
-        f"*Prepared {evidence['prepared_at_utc']} (UTC). Research/education only.*",
+        f"*Prepared {evidence['prepared_at_utc']} (UTC). Research/education only.* · [Glossary](#glossary)",
         (f"Weekly archive run for {evidence['scheduled_for']}. Data reflect the preparation time."
          if evidence.get("origin") == "weekly" else ""),
         "## Executive summary",
@@ -522,6 +522,8 @@ def deterministic_report(evidence: dict, mode: str = "short", *, interpretation:
         if not events and not a.get("watchlist"):
             sections.append("Check fresh reports for operational changes and independent corroboration.")
     sections.extend([
+        "## Glossary",
+        GLOSSARY_MARKDOWN,
         "## Sources and methodology",
         "Geopolitical Alpha-inspired constraint screening is an independent "
         "educational adaptation, not the author's validated proprietary framework. "

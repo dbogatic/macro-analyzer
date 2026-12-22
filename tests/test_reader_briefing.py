@@ -65,6 +65,19 @@ def test_credit_conflict_freshness_and_flat_checks():
 
 
 @pytest.mark.parametrize("mode", ["short", "long"])
+def test_report_glossary_explains_units_and_historical_counts(mode):
+    evidence = build_monitor_evidence([], [], unassessed("No news"))
+    report = deterministic_report(evidence, mode)
+    assert report.index("[Glossary](#glossary)") < report.index("## Executive summary")
+    assert report.count("## Glossary") == 1
+    glossary = report.split("## Glossary")[1].split("## Sources and methodology")[0]
+    assert "4% to 5%" in glossary and "25% increase" in glossary
+    assert "100 basis points equal 1 pp" in glossary
+    assert "Earlier 5y" in glossary and "Recent 5y" in glossary
+    assert "3 of 20 observed quarters" in glossary
+
+
+@pytest.mark.parametrize("mode", ["short", "long"])
 def test_shared_briefing_with_annual_conflict_and_household_arithmetic(mode):
     rows = [row("GASREGW", -.40, 3.20, change_12m=.25, prior_change_3m=.3),
             row("MORTGAGE30US", 1, 7)]
